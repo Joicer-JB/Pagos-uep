@@ -97,16 +97,22 @@ function fechasPeriodo(periodo) {
 // Grupos del recibo: salario (salario base y horas de clase), cestaticket (bono de alimentación) y bonos y otros
 function grupoAsignacion(concepto) {
   if (concepto === "Salario base" || /^Horas de /.test(concepto || "")) return "salario";
-  if (concepto === "Bono alimentación") return "cestaticket";
+  if (concepto === "Bono alimentación" || concepto === "Tarjeta integral") return "cestaticket";
   return "bonos";
 }
 const GRUPOS_RECIBO_LEGAL = [
   ["salario", "Salario"],
-  ["cestaticket", "Cestaticket"],
+  ["cestaticket", "Cestaticket y tarjeta integral (no salariales)"],
   ["bonos", "Bonos y otros conceptos"],
 ];
 const nombreConceptoLegal = (c) =>
-  c === "Salario base" ? "Salario" : c === "Bono alimentación" ? "Cestaticket (bono de alimentación)" : c;
+  c === "Salario base"
+    ? "Salario"
+    : c === "Bono alimentación"
+      ? "Cestaticket (bono de alimentación)"
+      : c === "Tarjeta integral"
+        ? "Tarjeta integral (art. 105 LOTTT)"
+        : c;
 
 function imprimirReciboLegalNomina(movId) {
   const r = datosReciboNomina(null, movId);
@@ -144,19 +150,19 @@ function imprimirReciboLegalNomina(movId) {
 function cuerpoReciboLegal(r, etiqueta) {
   const { mov, t } = r;
   const inst = configInst || {};
-  // Todo en Bs.: cada $ a lo que se pagó en Bs. (neto en Bs. entre el neto), para que las líneas cuadren con el neto
-  const k = r.netoBs != null && r.neto > 0 ? r.netoBs / r.neto : r.tasa > 0 ? r.tasa : null;
-  const bs = (usd) => (k ? fmtBs(r2((usd || 0) * k)) : "—");
+  // Todo en Bs. (ver datosReciboNomina)
+  const bsL = (x) => (r.bsDe(x) == null ? "—" : fmtBs(r.bsDe(x)));
+  const bsT = (v) => (v == null ? "—" : fmtBs(v));
   const periodo = (mov.nomina && mov.nomina.periodo) || periodoDePago(mov);
   const fp = fechasPeriodo(periodo);
-  const netoBs = r.netoBs != null ? r.netoBs : k ? r2(r.neto * k) : null;
+  const netoBs = r.netoBs;
   const filasGrupo = GRUPOS_RECIBO_LEGAL.map(([g, titulo]) => {
     const l = r.asignaciones.filter((a) => grupoAsignacion(a.concepto) === g);
     if (!l.length) return "";
     return `<tr><td colspan="2" style="font-weight:700;color:#1a9e5c;border-bottom:none;padding-top:0.3rem">${titulo}</td></tr>${l
       .map(
         (a) =>
-          `<tr><td>${escHtml(nombreConceptoLegal(a.concepto))}${a.horas ? ` <span style="color:#666">(${escHtml(String(a.horas).replace(".", ","))} h)</span>` : ""}</td><td class="n">${bs(a.monto)}</td></tr>`
+          `<tr><td>${escHtml(nombreConceptoLegal(a.concepto))}${a.horas ? ` <span style="color:#666">(${escHtml(String(a.horas).replace(".", ","))} h)</span>` : ""}</td><td class="n">${bsL(a)}</td></tr>`
       )
       .join("")}`;
   }).join("");
@@ -182,16 +188,21 @@ function cuerpoReciboLegal(r, etiqueta) {
     ${dato("N° de recibo", numReciboNomina(mov))}
     ${dato("Período", escHtml(r.periodo) + (fp ? "<br/><span style='font-weight:400'>del " + escHtml(fechaCorta(fp.desde)) + " al " + escHtml(fechaCorta(fp.hasta)) + "</span>" : ""))}
     ${dato("Fecha de pago", escHtml(fechaCorta(mov.fecha)))}
-    ${dato("Forma de pago", mov.moneda === "USD" ? "Efectivo (divisas)" : cuenta ? "Transferencia · " + escHtml(cuenta) : "Bolívares")}
+    ${dato("Forma de pago", mov.moneda === "USD" ? "Efectivo (divisas)" : r.depositos.length ? "Transferencia a dos cuentas" : cuenta ? "Transferencia · " + escHtml(cuenta) : "Bolívares")}
+    ${
+      r.depositos.length && mov.moneda !== "USD"
+        ? `<div class="tit">Depósitos</div>${r.depositos.map((d) => dato(escHtml(d.etq) + "<br/><span style='font-size:0.58rem'>" + escHtml(cuentaCorta(d.cuenta)) + "</span>", fmtBs(d.bs))).join("")}`
+        : ""
+    }
   </div><div class="der">
     <div class="tit" style="margin-top:0">Asignaciones</div>
     <table>${filasGrupo}
-      <tr class="sub"><td>Total asignaciones</td><td class="n">${bs(r.totalAsig)}</td></tr></table>
+      <tr class="sub"><td>Total asignaciones</td><td class="n">${bsT(r.totalAsigBs)}</td></tr></table>
     ${
       r.deducciones.length
         ? `<div class="tit" style="color:#c0392b">Deducciones</div><table>${r.deducciones
-            .map((d) => `<tr><td>${escHtml(d.concepto)}</td><td class="n">- ${bs(d.monto)}</td></tr>`)
-            .join("")}<tr class="sub"><td>Total deducciones</td><td class="n">- ${bs(r.totalDed)}</td></tr></table>`
+            .map((d) => `<tr><td>${escHtml(d.concepto)}</td><td class="n">- ${bsL(d)}</td></tr>`)
+            .join("")}<tr class="sub"><td>Total deducciones</td><td class="n">- ${bsT(r.totalDedBs)}</td></tr></table>`
         : ""
     }
     <div class="neto"><span style="font-size:0.62rem;font-weight:700;color:#003366;text-transform:uppercase">Neto pagado</span>

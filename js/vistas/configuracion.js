@@ -302,6 +302,8 @@ function renderConfigInstitucion() {
       <input class="inp" id="inst-direccion" value="${escHtml(inst.direccion) || "Turumo - Caucagüita, Estado Miranda"}" placeholder="Dirección"/></div>
     <div class="field"><label class="field-label">RIF del plantel</label>
       <input class="inp" id="inst-rif" value="${escHtml(inst.rif) || RIF_COLEGIO}" placeholder="J-12345678-9"/></div>
+    <div class="field"><label class="field-label">Salario mínimo mensual (Bs.) <span style="font-weight:400;color:#888">(para la nómina)</span></label>
+      <input class="inp" id="inst-salmin" inputmode="decimal" value="${escHtml(String(inst.salarioMinimoBs || SALARIO_MINIMO_BS).replace(".", ","))}" placeholder="130"/></div>
     <div class="field"><label class="field-label">Directora</label>
       <input class="inp" id="inst-directora" value="${escHtml(inst.directora) || "Lic. Ligia Herrera"}" placeholder="Nombre y título"/></div>
     <div class="field"><label class="field-label">Cédula de la directora <span style="font-weight:400;color:#888">(para las constancias)</span></label>
@@ -431,6 +433,7 @@ async function guardarInstitucion() {
       [...document.querySelectorAll(".inst-guia")].map((i) => [i.dataset.grado, i.value.trim()]).filter(([, v]) => v)
     ),
     anioEscolar: document.getElementById("inst-anio").value.trim(),
+    salarioMinimoBs: r2(parseFmt(document.getElementById("inst-salmin").value)) || SALARIO_MINIMO_BS,
   };
   try {
     await db.collection("config").doc("institucion").set(datos);

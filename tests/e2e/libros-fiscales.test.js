@@ -124,3 +124,50 @@ test("recibo legal de nómina: patrono con RIF, fecha de ingreso, período, neto
   assert.ok((await s.pagina.locator(".recibo-legal").count()) >= 1);
   assert.deepEqual(s.errores, []);
 });
+
+test("salario mínimo fijo en Bs. y pago a dos cuentas: el salario a una, el cestaticket y los bonos a la otra", async () => {
+  await llamar(`tasas[todayStr()] = 400; editarTrabajador("trab2")`);
+  await s.pagina.waitForSelector("#t-salmin");
+  await s.pagina.check("#t-salmin");
+  assert.equal(await s.pagina.isDisabled("#t-salario"), true);
+  await s.pagina.fill("#t-tint", "224"); // tarjeta integral (art. 105 LOTTT), como en la ficha del contrato
+  await s.pagina.fill("#t-c-num-0", "0134-0001-12-1234567890");
+  await s.pagina.fill("#t-c-num-1", "0102-0001-12-1234567890");
+  await llamar(`guardarTrabajador("trab2")`);
+  await s.pagina.waitForSelector(".fila-trabajador:has-text('Conserje Dos')");
+  const t = await llamar(`JSON.parse(JSON.stringify(trabajadores.find((t) => t.id === "trab2")))`);
+  assert.deepEqual([t.salarioMinimo, t.salario, t.tarjetaIntegral, t.cuentas.length], [true, 0, 224, 2]);
+  assert.match(await s.pagina.textContent(".fila-trabajador:has-text('Conserje Dos')"), /Base: Bs\. 130,00/);
+  // el pago de la quincena: el salario va fijo en Bs. (la mitad)
+  await llamar(`abrirModal({ tipo: "pago-nomina", trabId: "trab2", periodo: "2026-10-Q1" })`);
+  assert.match(await s.pagina.textContent("#pn-monto-etq"), /Salario mínimo[\s\S]*Bs\. 65,00/);
+  assert.equal(await s.pagina.getAttribute("#pn-monto", "readonly"), "");
+  assert.equal(await s.pagina.inputValue("#pn-cuenta"), "0");
+  assert.equal(await s.pagina.inputValue("#pn-cuenta2"), "1");
+  await s.pagina.fill("#pn-tasa", "400");
+  await llamar(`calcNetoNomina()`);
+  assert.equal(await s.pagina.textContent("#pn-neto-bs"), "Bs. 48.865,00");
+  await llamar(`guardarPagoNomina()`);
+  await s.pagina.waitForSelector(".modal-bg", { state: "detached" });
+  const m = await llamar(
+    `JSON.parse(JSON.stringify(finanzas.find((f) => f.trabajadorId === "trab2" && f.nomina && f.nomina.periodo === "2026-10-Q1")))`
+  );
+  assert.equal(m.montoBs, 48865);
+  assert.equal(m.nomina.asignaciones.find((a) => a.concepto === "Tarjeta integral").monto, 112);
+  assert.deepEqual(m.nomina.asignaciones[0], { concepto: "Salario base", monto: 0.16, montoBs: 65 });
+  assert.equal(m.cuentaPago2.banco, "Banco de Venezuela");
+  // el recibo legal: cada línea en Bs. y lo depositado en cada cuenta
+  await llamar(`imprimirReciboLegalNomina(${JSON.stringify(m.id)})`);
+  const texto = (await llamar(`window.__IMPRESIONES__.at(-1).html`)).replace(/<style[\s\S]*?<\/style>/g, "");
+  assert.match(texto, /Transferencia a dos cuentas/);
+  assert.match(texto, /Depósitos[\s\S]*Salario[\s\S]*Bs\. 65,00[\s\S]*Cestaticket y bonos[\s\S]*Bs\. 48\.800,00/);
+  assert.match(
+    texto,
+    /Neto pagado[\s\S]*Bs\. 48\.865,00[\s\S]*CUARENTA Y OCHO MIL OCHOCIENTOS SESENTA Y CINCO BOLÍVARES/
+  );
+  assert.match(
+    texto,
+    /Cestaticket y tarjeta integral[\s\S]*Tarjeta integral \(art\. 105 LOTTT\)[\s\S]*Bs\. 44\.800,00/
+  );
+  assert.deepEqual(s.errores, []);
+});

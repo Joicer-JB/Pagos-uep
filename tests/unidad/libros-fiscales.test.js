@@ -14,6 +14,7 @@ const app = cargar(
   "js/servicios/nomina-calculo.js",
   "js/servicios/contabilidad.js",
   "js/servicios/libros-fiscales.js",
+  "js/vistas/nomina-recibos.js",
   "js/vistas/nomina-recibo-legal.js"
 );
 const f = (codigo) => {
@@ -225,9 +226,74 @@ test("recibo legal: fechas del período y grupos (salario, cestaticket, bonos)",
   assert.deepEqual(f(`fechasPeriodo("2026-12-Q1")`), { desde: "2026-12-01", hasta: "2026-12-15" });
   assert.deepEqual(f(`fechasPeriodo("2026-12-M")`), { desde: "2026-12-01", hasta: "2026-12-31" });
   assert.deepEqual(
-    ["Salario base", "Horas de Primaria", "Bono alimentación", "Bono productividad", "Guardia"].map((c) =>
-      f(`grupoAsignacion(${JSON.stringify(c)})`)
+    ["Salario base", "Horas de Primaria", "Bono alimentación", "Tarjeta integral", "Bono productividad", "Guardia"].map(
+      (c) => f(`grupoAsignacion(${JSON.stringify(c)})`)
     ),
-    ["salario", "salario", "cestaticket", "bonos", "bonos"]
+    ["salario", "salario", "cestaticket", "cestaticket", "bonos", "bonos"]
   );
+});
+
+test("salario mínimo: fijo en Bs. (la mitad por quincena); en $ a la tasa de hoy; lo demás, como bonos", () => {
+  poner("configInst", {});
+  app.evaluar(`tasas = { [todayStr()]: 400 }`);
+  const t = { salarioMinimo: true, salario: 99, bonoAlimentacion: 40, bonoProductividad: 20, frecuencia: "quincenal" };
+  assert.equal(f(`devengadoMensual({ salarioMinimo: true, bonoAlimentacion: 40, tarjetaIntegral: 224 })`), 264.33);
+  assert.equal(f(`salarioUsd(${JSON.stringify(t)})`), 0.33);
+  assert.equal(f(`devengadoMensual(${JSON.stringify(t)})`), 60.33);
+  assert.equal(f(`tipoPagoTrabajador({ salarioMinimo: true })`), "fijo");
+  assert.equal(f(`textoSalario(${JSON.stringify(t)})`), "Bs. 130,00 (salario mínimo)");
+  const s = f(`sugerenciaPago(${JSON.stringify({ id: "x", ...t })}, "2026-12-Q1")`);
+  assert.deepEqual(s.asignaciones.slice(0, 3), [
+    { concepto: "Salario base", monto: 0.16, montoBs: 65 },
+    { concepto: "Bono alimentación", monto: 20 },
+    { concepto: "Bono productividad", monto: 10 },
+  ]);
+  // otro salario mínimo en Configuración
+  poner("configInst", { salarioMinimoBs: 200 });
+  assert.equal(f(`sugerenciaPago(${JSON.stringify({ id: "x", ...t })}, "2026-12-M")`).asignaciones[0].montoBs, 200);
+  poner("configInst", {});
+});
+
+test("pago con salario mínimo: neto en Bs. línea por línea y depósito a cada cuenta", () => {
+  const asig = [
+    { concepto: "Salario base", monto: 0.16, montoBs: 65 },
+    { concepto: "Bono alimentación", monto: 20 },
+    { concepto: "Bono productividad", monto: 10 },
+  ];
+  const ded = [{ concepto: "Adelanto", monto: 5 }];
+  assert.equal(f(`netoBsDe(${JSON.stringify(asig)}, ${JSON.stringify(ded)}, 400.5)`), 10077.5);
+  assert.equal(f(`hayLineaEnBs(${JSON.stringify(ded)})`), false);
+  const mov = {
+    id: "n1",
+    tipo: "gasto",
+    categoria: "Nómina",
+    trabajadorId: "t9",
+    fecha: "2026-12-15",
+    monto: 25.16,
+    montoBs: 10077.5,
+    tasa: 400.5,
+    moneda: "VES",
+    cuentaPago: { banco: "Banesco", tipo: "Corriente", numero: "01340000000000000001" },
+    cuentaPago2: { banco: "Venezuela", tipo: "Ahorro", numero: "01020000000000000002" },
+    nomina: { tipo: "pago", periodo: "2026-12-Q1", asignaciones: asig, deducciones: ded },
+  };
+  poner("trabajadores", [{ id: "t9", nombre: "Docente", salarioMinimo: true }]);
+  poner("finanzas", [mov]);
+  const r = f(
+    `(() => { const r = datosReciboNomina(null, "n1"); return { ...r, lineas: r.asignaciones.map(r.bsDe) }; })()`
+  );
+  assert.deepEqual(r.lineas, [65, 8010, 4005]);
+  assert.deepEqual([r.totalAsigBs, r.totalDedBs, r.netoBs], [12080, 2002.5, 10077.5]);
+  assert.deepEqual(
+    r.depositos.map((d) => [d.etq, d.bs]),
+    [
+      ["Salario", 65],
+      ["Cestaticket y bonos", 10012.5],
+    ]
+  );
+  // a una sola cuenta, o en efectivo: sin depósitos
+  poner("finanzas", [{ ...mov, cuentaPago2: undefined }]);
+  assert.deepEqual(f(`datosReciboNomina(null, "n1").depositos`), []);
+  poner("finanzas", [{ ...mov, moneda: "USD" }]);
+  assert.deepEqual(f(`datosReciboNomina(null, "n1").depositos`), []);
 });

@@ -44,6 +44,14 @@ function datosReciboNomina(trabId, movId) {
     totalDed = sumaDe(deducciones, "monto");
   const tasa = mov && mov.tasa > 0 ? mov.tasa : (tasaDe(mov ? mov.fecha : todayStr()) || {}).valor || 0;
   const neto = mov ? mov.monto || 0 : r2(totalAsig - totalDed);
+  // Con el salario mínimo (línea fija en Bs.) cada línea va en sus Bs. y las demás a la tasa del pago. Si no, cada $
+  // a lo que se pagó en Bs. (neto en Bs. entre el neto), para que las líneas cuadren con el neto en Bs.
+  const enBs = hayLineaEnBs(asignaciones);
+  let netoBs = mov && mov.montoBs != null ? mov.montoBs : null;
+  if (netoBs == null && tasa) netoBs = enBs ? netoBsDe(asignaciones, deducciones, tasa) : r2(neto * tasa);
+  const k = enBs ? tasa || null : netoBs != null && neto > 0 ? netoBs / neto : tasa > 0 ? tasa : null;
+  const bsDe = (x) => bsLinea(x, k);
+  const sumaBs = (l, total) => (!k ? null : enBs ? r2(l.reduce((s, x) => s + bsLinea(x, k), 0)) : r2(total * k));
   return {
     mov,
     t,
@@ -54,10 +62,34 @@ function datosReciboNomina(trabId, movId) {
     totalDed,
     neto,
     tasa,
-    netoBs: mov && mov.montoBs != null ? mov.montoBs : tasa ? r2(neto * tasa) : null,
+    netoBs,
+    k,
+    bsDe,
+    totalAsigBs: sumaBs(asignaciones, totalAsig),
+    totalDedBs: sumaBs(deducciones, totalDed),
+    depositos: depositosNomina(mov, asignaciones, netoBs, bsDe),
     periodo,
   };
 }
+// Pago a dos cuentas: el salario base (el salario mínimo) a la primera; lo demás (cestaticket, bonos, horas y otros
+// conceptos), menos las deducciones, a la segunda. [] si se pagó a una sola cuenta o la segunda no lleva nada
+function depositosNomina(mov, asignaciones, netoBs, bsDe) {
+  if (!mov || mov.moneda === "USD" || !mov.cuentaPago || !mov.cuentaPago2 || netoBs == null) return [];
+  const salario = r2(asignaciones.filter((a) => a.concepto === "Salario base").reduce((s, a) => s + (bsDe(a) || 0), 0));
+  const segunda = Math.max(0, r2(netoBs - salario));
+  if (!(segunda > 0)) return [];
+  return [
+    { etq: "Salario", cuenta: mov.cuentaPago, bs: r2(netoBs - segunda) },
+    { etq: "Cestaticket y bonos", cuenta: mov.cuentaPago2, bs: segunda },
+  ];
+}
+const htmlDepositos = (r) =>
+  r.depositos
+    .map(
+      (d) =>
+        `<div class="deposito" style="display:flex;justify-content:space-between;gap:0.5rem;font-size:0.68rem;color:#555;margin-top:2px"><span>🏦 ${escHtml(d.etq)}: ${escHtml(cuentaCorta(d.cuenta))}</span><strong>${fmtBs(d.bs)}</strong></div>`
+    )
+    .join("");
 function imprimirReciboNomina(trabId, movId) {
   const r = datosReciboNomina(trabId, movId);
   if (!r) return;
@@ -108,18 +140,18 @@ function imprimirReciboNomina(trabId, movId) {
 }
 // Un recibo de nómina: a la izquierda (en «2 por hoja») los datos y las asignaciones; a la derecha deducciones,
 // neto y firmas
-// En el papel todo va en bolívares (pedido del contador): ni $ ni tasa. Bs. por cada $ = lo que se pagó en Bs.
-// entre el neto, para que las líneas cuadren con el neto en Bs.
+// En el papel todo va en bolívares (pedido del contador): ni $ ni tasa (ver datosReciboNomina)
 function cuerpoReciboNomina(r, titulo, copia) {
-  const { mov, t, tipo } = r;
-  const k = r.netoBs != null && r.neto > 0 ? r.netoBs / r.neto : r.tasa > 0 ? r.tasa : null;
+  const { mov, t, tipo, k } = r;
   const bs = (usd) => (k ? fmtBs(r2((usd || 0) * k)) : "—");
+  const bsL = (x) => (r.bsDe(x) == null ? "—" : fmtBs(r.bsDe(x)));
+  const bsT = (v) => (v == null ? "—" : fmtBs(v));
   const fecha = mov ? mov.fecha : todayStr();
   const filas = (l, clase) =>
     l
       .map(
         (x) =>
-          `<div class="concept-row ${clase}"><span>${escHtml(x.concepto)}${x.horas ? ` <small>(${escHtml(textoEnBs(detalleHoras(x.horas, x.tarifa), k))})</small>` : ""}</span><strong>${clase === "dedu" ? "- " : ""}${bs(x.monto)}</strong></div>`
+          `<div class="concept-row ${clase}"><span>${escHtml(x.concepto)}${x.horas ? ` <small>(${escHtml(textoEnBs(detalleHoras(x.horas, x.tarifa), k))})</small>` : ""}</span><strong>${clase === "dedu" ? "- " : ""}${bsL(x)}</strong></div>`
       )
       .join("");
   // En el préstamo: cuánto se descuenta en cada pago y cuánto queda
@@ -150,20 +182,20 @@ function cuerpoReciboNomina(r, titulo, copia) {
     </div>
     <div class="tit" style="color:#1a9e5c">${tipo === "pago" ? "➕ Asignaciones" : "➕ Monto entregado"}</div>
     ${filas(r.asignaciones, "earn")}
-    ${r.deducciones.length ? `<div class="subtotal"><span>Total asignaciones</span><span>${bs(r.totalAsig)}</span></div>` : ""}
+    ${r.deducciones.length ? `<div class="subtotal"><span>Total asignaciones</span><span>${bsT(r.totalAsigBs)}</span></div>` : ""}
   </div>
   </div><div class="der"><div class="sec">
     ${
       r.deducciones.length
         ? `<div class="tit" style="color:#c0392b">➖ Deducciones</div>
     ${filas(r.deducciones, "dedu")}
-    <div class="subtotal"><span>Total deducciones</span><span>- ${bs(r.totalDed)}</span></div>`
+    <div class="subtotal"><span>Total deducciones</span><span>- ${bsT(r.totalDedBs)}</span></div>`
         : ""
     }
     <div class="total-box">
       <div><div style="font-size:0.62rem;color:#003366;font-weight:700;text-transform:uppercase;letter-spacing:1px">${tipo === "pago" ? "Neto a recibir" : "Total entregado"}</div>
         <div style="font-size:0.7rem;color:#555;margin-top:2px">${mov && mov.moneda === "USD" ? "Pagado en efectivo (divisas)" : "Pagado en bolívares"}</div>
-        ${cuenta ? `<div class="cuenta-pago" style="font-size:0.68rem;color:#555;margin-top:2px">🏦 ${escHtml(cuenta)}</div>` : ""}</div>
+        ${r.depositos.length ? htmlDepositos(r) : cuenta ? `<div class="cuenta-pago" style="font-size:0.68rem;color:#555;margin-top:2px">🏦 ${escHtml(cuenta)}</div>` : ""}</div>
       <div style="text-align:right">
         <div style="font-size:1.4rem;font-weight:800;font-family:Georgia,serif;color:#000">${r.netoBs != null ? fmtBs(r.netoBs) : bs(r.neto)}</div>
         ${k ? "" : `<div style="font-size:0.6rem;color:#c0392b">Falta la tasa BCV de esta fecha</div>`}

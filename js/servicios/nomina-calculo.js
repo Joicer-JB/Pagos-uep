@@ -40,8 +40,35 @@ const TARIFA_HORA = { "Media general": 2.5, Primaria: 2, Inicial: 2 }; // lo que
 const horasDe = (t) => (t && Array.isArray(t.horas) ? t.horas.filter((h) => h && h.horas > 0 && h.tarifa > 0) : []);
 const montoHorasMes = (t) => r2(horasDe(t).reduce((s, h) => s + h.horas * h.tarifa, 0));
 const conceptoHoras = (nivel) => "Horas de " + (nivel || "clase");
+// Salario mínimo: quien lo cobra (casilla «salarioMinimo» de la ficha) recibe ese salario fijo en bolívares (Bs. 130 al
+// mes, o lo que diga Configuración → Institución); el resto de lo que gana va como cestaticket y bonos.
+const SALARIO_MINIMO_BS = 130;
+const salarioMinimoBs = () =>
+  typeof configInst === "object" && configInst && configInst.salarioMinimoBs > 0
+    ? configInst.salarioMinimoBs
+    : SALARIO_MINIMO_BS;
+// El salario de la ficha en $ de referencia: el mínimo pasa a $ a la tasa de hoy (0 si no hay tasa)
+function salarioUsd(t) {
+  if (!t) return 0;
+  if (!t.salarioMinimo) return t.salario || 0;
+  const x = tasaDe(todayStr());
+  return x && x.valor > 0 ? r2(salarioMinimoBs() / x.valor) : 0;
+}
+// El salario de la ficha para mostrar: el mínimo en Bs.; el otro en $
+const textoSalario = (t) =>
+  t && t.salarioMinimo ? fmtBs(salarioMinimoBs()) + " (salario mínimo)" : fmt((t && t.salario) || 0);
+// Bs. de una línea del pago: la que se pagó fija en bolívares (salario mínimo) trae su monto en Bs.; las demás, a la
+// tasa k. null si no hay tasa
+const bsLinea = (x, k) => (x && x.montoBs != null ? x.montoBs : k ? r2((x.monto || 0) * k) : null);
+const hayLineaEnBs = (lista) => (lista || []).some((x) => x && x.montoBs != null);
+// Neto en Bs. de un pago: lo asignado menos lo deducido, línea por línea (cada una redondeada a céntimos)
+const netoBsDe = (asignaciones, deducciones, tasa) =>
+  r2(
+    (asignaciones || []).reduce((s, x) => s + bsLinea(x, tasa), 0) -
+      (deducciones || []).reduce((s, x) => s + bsLinea(x, tasa), 0)
+  );
 function tipoPagoTrabajador(t) {
-  const fijo = (t.salario || 0) > 0,
+  const fijo = !!t.salarioMinimo || (t.salario || 0) > 0,
     horas = horasDe(t).length > 0;
   return fijo && horas ? "mixto" : horas ? "horas" : "fijo";
 }
@@ -50,7 +77,9 @@ const ETIQ_TIPO_PAGO = { fijo: "💼 Sueldo fijo", horas: "⏱️ Por horas", mi
 const detalleHoras = (horas, tarifa) => String(r2(horas)).replace(".", ",") + " h × " + fmt(tarifa);
 // Lo que gana un trabajador al mes (salario + bonos + horas), antes de deducciones
 const devengadoMensual = (t) =>
-  r2((t.salario || 0) + (t.bonoAlimentacion || 0) + (t.bonoProductividad || 0) + montoHorasMes(t));
+  r2(
+    salarioUsd(t) + (t.bonoAlimentacion || 0) + (t.tarjetaIntegral || 0) + (t.bonoProductividad || 0) + montoHorasMes(t)
+  );
 const netoMensual = (t) => r2(devengadoMensual(t) - (t.descuento || 0));
 
 // Movimientos de nómina de un trabajador (los pagos viejos, sin «nomina», cuentan como pagos)
@@ -132,12 +161,19 @@ function sugerenciaPago(t, periodo) {
   const x = partesPeriodo(periodo),
     f = fraccionPeriodo(x ? x.tipo : "M");
   const asignaciones = [
-    ["Salario base", t.salario],
+    ["Salario base", t.salarioMinimo ? 0 : t.salario],
     ["Bono alimentación", t.bonoAlimentacion],
+    ["Tarjeta integral", t.tarjetaIntegral],
     ["Bono productividad", t.bonoProductividad],
   ]
     .map(([concepto, v]) => ({ concepto, monto: r2((v || 0) * f) }))
     .filter((a) => a.monto > 0);
+  // Salario mínimo: fijo en Bs. (la mitad en una quincena); en $ a la tasa de hoy
+  if (t.salarioMinimo) {
+    const montoBs = r2(salarioMinimoBs() * f);
+    const x = tasaDe(todayStr());
+    asignaciones.unshift({ concepto: "Salario base", monto: x && x.valor > 0 ? r2(montoBs / x.valor) : 0, montoBs });
+  }
   horasDe(t).forEach((h) => {
     const horas = r2(h.horas * f);
     asignaciones.push({ concepto: conceptoHoras(h.nivel), monto: r2(horas * h.tarifa), horas, tarifa: h.tarifa });

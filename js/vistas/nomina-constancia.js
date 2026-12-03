@@ -71,8 +71,7 @@ function imprimirConstanciaTrabajo(trabId, opciones) {
     egreso: val("ct-egreso", ""),
   };
   const tasa = tasaDe(todayStr());
-  const usd =
-    o.sueldo === "no" ? 0 : r2(o.sueldo === "base" ? (t.salario || 0) + montoHorasMes(t) : devengadoMensual(t));
+  const usd = o.sueldo === "no" ? 0 : r2(o.sueldo === "base" ? salarioUsd(t) + montoHorasMes(t) : devengadoMensual(t));
   const bs = tasa ? r2(usd * tasa.valor) : null;
   const moneda = o.moneda !== "usd" && bs == null ? "usd" : o.moneda;
   const linea = (txt) => (txt ? `<strong>${escHtml(txt)}</strong>` : "<span class='blanco'></span>");
