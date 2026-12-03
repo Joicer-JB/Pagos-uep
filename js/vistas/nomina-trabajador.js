@@ -60,23 +60,37 @@ function leerHorasForm() {
   });
   return { lista, error };
 }
+// La casilla del salario mínimo: el salario en $ no se usa
+function salarioMinimoForm() {
+  const on = !!(document.getElementById("t-salmin") || {}).checked,
+    el = document.getElementById("t-salario");
+  if (el) {
+    el.disabled = on;
+    if (on) el.value = "";
+  }
+  resumenSueldoForm();
+}
 // Lo que gana al mes según lo escrito: fijo + horas
 function resumenSueldoForm() {
   const out = document.getElementById("t-resumen");
   if (!out) return;
   const v = (id) => parseFmt((document.getElementById(id) || {}).value || "0");
   const t = {
+    salarioMinimo: !!(document.getElementById("t-salmin") || {}).checked,
     salario: v("t-salario"),
     bonoAlimentacion: v("t-balim"),
     bonoProductividad: v("t-bprod"),
     descuento: v("t-desc"),
     horas: leerHorasForm().lista,
   };
-  const fijo = r2(t.salario + t.bonoAlimentacion + t.bonoProductividad),
+  const fijo = r2(salarioUsd(t) + t.bonoAlimentacion + t.bonoProductividad),
     horas = montoHorasMes(t);
+  const minimo = t.salarioMinimo
+    ? ` · salario mínimo <strong>${fmtBs(salarioMinimoBs())}</strong> + bonos ${fmt(r2(t.bonoAlimentacion + t.bonoProductividad))}`
+    : "";
   out.innerHTML =
-    fijo + horas > 0
-      ? `<div class="alert-item alert-info"><div>${ETIQ_TIPO_PAGO[tipoPagoTrabajador(t)]} · gana al mes <strong>${fmt(r2(fijo + horas))}</strong>${fijo > 0 && horas > 0 ? ` (fijo ${fmt(fijo)} + horas ${fmt(horas)})` : ""}${t.descuento > 0 ? ` · neto ${fmt(netoMensual(t))}` : ""}</div></div>`
+    fijo + horas > 0 || t.salarioMinimo
+      ? `<div class="alert-item alert-info"><div>${ETIQ_TIPO_PAGO[tipoPagoTrabajador(t)]}${minimo} · gana al mes <strong>${fmt(r2(fijo + horas))}</strong>${fijo > 0 && horas > 0 ? ` (fijo ${fmt(fijo)} + horas ${fmt(horas)})` : ""}${t.descuento > 0 ? ` · neto ${fmt(netoMensual(t))}` : ""}</div></div>`
       : "";
 }
 // Cuenta bancaria i (0 = principal): banco, tipo, número, titular y su cédula
@@ -231,12 +245,15 @@ function renderFormTrabajador(data = {}) {
       <div class="field"><label class="field-label">🎓 Títulos obtenidos <span style="font-weight:400;color:#888">(uno por línea)</span></label><textarea class="inp" id="t-titulos" rows="2" placeholder="Ej: Licenciada en Educación Integral (UPEL, 2012)">${escHtml((data.titulos || []).join("\n"))}</textarea></div>
 
       ${seccionForm("💼 Sueldo fijo")}
+      <label style="display:flex;gap:0.5rem;align-items:center;font-size:0.85rem;margin-bottom:0.5rem;cursor:pointer">
+        <input type="checkbox" id="t-salmin" ${data.salarioMinimo ? "checked" : ""} onchange="salarioMinimoForm()"/>
+        Cobra el salario mínimo (${fmtBs(salarioMinimoBs())} al mes, fijo en bolívares)</label>
       <div class="form-row">
-        <div class="field"><label class="field-label">Salario base mensual ($)</label>${campoDolar("t-salario", data.salario).replace('inputmode="decimal"', 'inputmode="decimal" oninput="resumenSueldoForm()"')}</div>
+        <div class="field"><label class="field-label">Salario base mensual ($)</label>${campoDolar("t-salario", data.salarioMinimo ? "" : data.salario).replace('inputmode="decimal"', 'inputmode="decimal" ' + (data.salarioMinimo ? "disabled " : "") + 'oninput="resumenSueldoForm()"')}</div>
         <div class="field"><label class="field-label">¿Cómo se le paga?</label>
           <select class="inp" id="t-frec"><option value="quincenal" ${data.frecuencia !== "mensual" ? "selected" : ""}>🔁 Por quincenas (la mitad cada una)</option><option value="mensual" ${data.frecuencia === "mensual" ? "selected" : ""}>📆 Una vez al mes</option></select></div>
       </div>
-      <div style="font-size:0.72rem;color:#888;margin-top:-0.3rem">Si solo trabaja por horas, deja el salario vacío.</div>
+      <div style="font-size:0.72rem;color:#888;margin-top:-0.3rem">Si solo trabaja por horas, deja el salario vacío. Con el salario mínimo, lo demás que gana va como bono alimentación (cestaticket) y bono de productividad.</div>
       <div class="form-row">
         <div class="field"><label class="field-label">🍽️ Bono alimentación (mensual)</label>${campoDolar("t-balim", data.bonoAlimentacion).replace('inputmode="decimal"', 'inputmode="decimal" oninput="resumenSueldoForm()"')}</div>
         <div class="field"><label class="field-label">⭐ Bono productividad (mensual)</label>${campoDolar("t-bprod", data.bonoProductividad).replace('inputmode="decimal"', 'inputmode="decimal" oninput="resumenSueldoForm()"')}</div>
@@ -299,7 +316,8 @@ async function guardarTrabajador(editId) {
       .split("\n")
       .map((x) => x.trim())
       .filter(Boolean),
-    salario: parseFmt(val("t-salario")),
+    salarioMinimo: !!(document.getElementById("t-salmin") || {}).checked,
+    salario: (document.getElementById("t-salmin") || {}).checked ? 0 : parseFmt(val("t-salario")),
     frecuencia: val("t-frec") === "mensual" ? "mensual" : "quincenal",
     bonoAlimentacion: parseFmt(val("t-balim")),
     bonoProductividad: parseFmt(val("t-bprod")),
@@ -428,7 +446,7 @@ function renderModalVerTrabajador(m) {
         ${t.fechaIngreso ? fila("Ingreso", escHtml(textoAntiguedad(t)), "#333") : ""}
         ${(t.titulos || []).length ? fila("🎓 Títulos", (t.titulos || []).map(escHtml).join("<br/>"), "#333") : ""}
         ${titulo("💰 Lo que gana al mes")}
-        ${t.salario ? fila("Salario base", fmt(t.salario), "#003366") : ""}
+        ${t.salario || t.salarioMinimo ? fila("Salario base", textoSalario(t), "#003366") : ""}
         ${t.bonoAlimentacion ? fila("Bono alimentación", fmt(t.bonoAlimentacion), "#1a9e5c") : ""}
         ${t.bonoProductividad ? fila("Bono productividad", fmt(t.bonoProductividad), "#b8860b") : ""}
         ${horasDe(t)
@@ -520,7 +538,7 @@ function imprimirFichaTrabajador(trabId) {
     ${fila("Situación", t.activo === false ? "Retirado" : "Activo")}</table>
   <h2>💰 Sueldo</h2><table>
     ${fila("Forma de pago", ETIQ_TIPO_PAGO[tipoPagoTrabajador(t)] + " · " + (t.frecuencia === "mensual" ? "mensual" : "por quincenas"))}
-    ${t.salario ? fila("Salario base mensual", fmt(t.salario)) : ""}
+    ${t.salario || t.salarioMinimo ? fila("Salario base mensual", textoSalario(t)) : ""}
     ${t.bonoAlimentacion ? fila("Bono alimentación", fmt(t.bonoAlimentacion)) : ""}
     ${t.bonoProductividad ? fila("Bono productividad", fmt(t.bonoProductividad)) : ""}
     ${horasDe(t)

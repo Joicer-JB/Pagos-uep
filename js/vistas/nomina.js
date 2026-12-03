@@ -117,7 +117,7 @@ function filaTrabajador(t) {
         <div><div class="item-name">${escHtml(t.nombre)}${t.activo === false ? " · retirado" : ""}</div><div class="item-sub">${escHtml(t.cargo) || "Sin cargo"} ${t.cedula ? "· CC " + escHtml(t.cedula) : ""}</div>
         <div style="display:flex;gap:0.35rem;margin-top:3px;flex-wrap:wrap">
           <span class="badge badge-gray">${ETIQ_TIPO_PAGO[tipoPago]}</span>
-          ${tipoPago !== "horas" ? `<span class="badge badge-blue">Base: ${fmt(t.salario || 0)}</span>` : ""}
+          ${tipoPago !== "horas" ? `<span class="badge badge-blue">Base: ${textoSalario(t)}</span>` : ""}
           ${badgesHoras(t)}
           ${badgesClases(t)}
           <span class="badge badge-gray">${t.frecuencia === "mensual" ? "📆 Mensual" : "🔁 Quincenal"}</span>

@@ -68,7 +68,9 @@ function leerOtrosConceptos() {
 let pnDeducciones = []; // deducciones sugeridas del trabajador (adelantos, préstamos, fija) del formulario abierto
 let pnHoras = []; // horas de clase del trabajador: [{concepto, tarifa, horas (sugeridas)}]
 let pnDescAuto = "";
+let pnSalarioBs = null; // salario mínimo del período, fijo en Bs. (null si el trabajador no lo cobra)
 function renderModalPagoNomina(m) {
+  pnSalarioBs = null;
   pnDeducciones = [];
   pnHoras = [];
   pnDescAuto = "";
@@ -90,7 +92,7 @@ function renderModalPagoNomina(m) {
         </div>
         <div class="field-label" style="color:#1a9e5c;margin-top:0.3rem">➕ Asignaciones del período</div>
         <div class="form-row">
-          <div class="field"><label class="field-label">Salario base</label>
+          <div class="field"><label class="field-label" id="pn-monto-etq">Salario base</label>
             <div style="position:relative"><span style="position:absolute;left:1rem;top:50%;transform:translateY(-50%);color:#1a9e5c;font-weight:700">$</span>
             <input class="inp" id="pn-monto" placeholder="0,00" inputmode="decimal" style="padding-left:2rem" oninput="fmtInput(this);calcNetoNomina()"/></div></div>
           <div class="field"><label class="field-label">🍽️ Bono alimentación</label>
@@ -152,6 +154,7 @@ function autoFillMontoNomina(trabId) {
     aviso = document.getElementById("pn-aviso");
   pnDeducciones = [];
   pnHoras = [];
+  pnSalarioBs = null;
   if (aviso) aviso.innerHTML = "";
   const horasBox = document.getElementById("pn-horas"),
     cuentaBox = document.getElementById("pn-cuenta-campo");
@@ -164,6 +167,17 @@ function autoFillMontoNomina(trabId) {
   const s = sugerenciaPago(t, periodo);
   const de = (c) => (s.asignaciones.find((a) => a.concepto === c) || {}).monto || 0;
   setValor("pn-monto", de("Salario base"));
+  // Salario mínimo: fijo en Bs.; el campo en $ se calcula solo con la tasa del formulario
+  const sm = s.asignaciones.find((a) => a.concepto === "Salario base" && a.montoBs != null);
+  pnSalarioBs = sm ? sm.montoBs : null;
+  const montoEl = document.getElementById("pn-monto"),
+    etq = document.getElementById("pn-monto-etq");
+  if (montoEl) montoEl.readOnly = pnSalarioBs != null;
+  if (etq)
+    etq.innerHTML =
+      pnSalarioBs != null
+        ? `Salario mínimo <span style="font-weight:400;color:#888">(fijo: ${fmtBs(pnSalarioBs)})</span>`
+        : "Salario base";
   setValor("pn-balim", de("Bono alimentación"));
   setValor("pn-bprod", de("Bono productividad"));
   // Horas de clase: las que da normalmente en el período; se cambian por las que trabajó
@@ -178,14 +192,21 @@ function autoFillMontoNomina(trabId) {
       )
       .join("")}`;
   // A qué cuenta se le paga (sale en el recibo)
+  // Con dos cuentas: el salario va a una y el cestaticket y los bonos a la otra
   const cuentas = cuentasDe(t);
-  if (cuentaBox && cuentas.length)
-    cuentaBox.innerHTML = `<div class="field"><label class="field-label">🏦 ¿A qué cuenta se le paga?</label><select class="inp" id="pn-cuenta">${cuentas
+  const opcionesCuenta = (sel) =>
+    cuentas
       .map(
         (c, i) =>
-          `<option value="${i}">${escHtml(cuentaCorta(c))}${c.titular ? " · " + escHtml(c.titular) : ""}</option>`
+          `<option value="${i}" ${i === sel ? "selected" : ""}>${escHtml(cuentaCorta(c))}${c.titular ? " · " + escHtml(c.titular) : ""}</option>`
       )
-      .join("")}<option value="">Ninguna (efectivo u otra)</option></select></div>`;
+      .join("") + `<option value="">Ninguna (efectivo u otra)</option>`;
+  if (cuentaBox && cuentas.length)
+    cuentaBox.innerHTML =
+      cuentas.length > 1
+        ? `<div class="form-row"><div class="field"><label class="field-label">🏦 Cuenta del salario</label><select class="inp" id="pn-cuenta">${opcionesCuenta(0)}</select></div>
+          <div class="field"><label class="field-label">🏦 Cuenta del cestaticket y bonos</label><select class="inp" id="pn-cuenta2">${opcionesCuenta(1)}</select></div></div>`
+        : `<div class="field"><label class="field-label">🏦 ¿A qué cuenta se le paga?</label><select class="inp" id="pn-cuenta">${opcionesCuenta(0)}</select></div>`;
   pnDeducciones = s.deducciones;
   infoAsistenciaPago(t, periodo);
   if (deds)
@@ -219,7 +240,8 @@ function leerFormNomina() {
     ["Bono productividad", "pn-bprod"],
   ]
     .map(([concepto, id]) => ({ concepto, monto: r2(parseFmt((document.getElementById(id) || {}).value || "0")) }))
-    .filter((a) => a.monto > 0);
+    .filter((a) => a.monto > 0 || (a.concepto === "Salario base" && pnSalarioBs > 0));
+  if (pnSalarioBs > 0) asignaciones.find((a) => a.concepto === "Salario base").montoBs = pnSalarioBs;
   pnHoras.forEach((h, i) => {
     const horas = r2(numeroCorto((document.getElementById("pn-h-" + i) || {}).value));
     const monto = r2(horas * h.tarifa);
@@ -252,8 +274,9 @@ function leerFormNomina() {
   return { asignaciones, deducciones, bruto, totalDed, neto: r2(bruto - totalDed), errorOtros: otros.error };
 }
 function calcNetoNomina() {
-  const f = leerFormNomina();
   const tasa = parseTasa(document.getElementById("pn-tasa")?.value || "0");
+  if (pnSalarioBs != null) setValor("pn-monto", tasa > 0 ? r2(pnSalarioBs / tasa) : 0);
+  const f = leerFormNomina();
   const box = document.getElementById("pn-neto-box");
   if (!box) return;
   if (!(f.bruto > 0)) {
@@ -266,7 +289,10 @@ function calcNetoNomina() {
   document.getElementById("pn-neto-total").textContent = fmt(f.neto);
   const rb = document.getElementById("pn-neto-bs-row");
   rb.style.display = tasa > 0 ? "flex" : "none";
-  document.getElementById("pn-neto-bs").textContent = tasa > 0 ? fmtBs(r2(f.neto * tasa)) : "";
+  document.getElementById("pn-neto-bs").textContent =
+    tasa > 0
+      ? fmtBs(hayLineaEnBs(f.asignaciones) ? netoBsDe(f.asignaciones, f.deducciones, tasa) : r2(f.neto * tasa))
+      : "";
 }
 // Validación común de fecha y tasa de los movimientos de nómina
 function revisarFechaTasa(pref, fecha, tasa, err) {
@@ -324,7 +350,7 @@ async function guardarPagoNomina() {
     fecha,
     categoria: "Nómina",
     monto: neto,
-    montoBs: r2(neto * tasa),
+    montoBs: hayLineaEnBs(f.asignaciones) ? netoBsDe(f.asignaciones, f.deducciones, tasa) : r2(neto * tasa),
     tasa,
     moneda: document.getElementById("pn-moneda").value === "USD" ? "USD" : "VES",
     responsable: trab.nombre,
@@ -336,6 +362,10 @@ async function guardarPagoNomina() {
   const cuenta = cuentasDe(trab)[Number((document.getElementById("pn-cuenta") || {}).value)];
   if (cuenta && (document.getElementById("pn-cuenta") || {}).value !== "")
     datos.cuentaPago = { banco: cuenta.banco, tipo: cuenta.tipo, numero: cuenta.numero };
+  const sel2 = document.getElementById("pn-cuenta2");
+  const cuenta2 = sel2 && sel2.value !== "" ? cuentasDe(trab)[Number(sel2.value)] : null;
+  if (cuenta2 && datos.cuentaPago && cuenta2.numero !== datos.cuentaPago.numero)
+    datos.cuentaPago2 = { banco: cuenta2.banco, tipo: cuenta2.tipo, numero: cuenta2.numero };
   try {
     await guardarMovNomina(datos, "pn", fecha, tasa);
     cerrarModal();

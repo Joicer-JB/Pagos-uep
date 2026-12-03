@@ -17,6 +17,13 @@
   la cédula, el cargo y la fecha de ingreso del trabajador, el período con sus fechas, el **salario**, el
   **cestaticket** y los **bonos** por separado, las deducciones, el neto en Bs. y **en letras**, y la firma y la
   **huella**. Sale original (trabajador) y copia (colegio) en una hoja. El recibo de siempre no cambia.
+- **Salario mínimo fijo en Bs.**: en la ficha del trabajador, la casilla **«Cobra el salario mínimo»** (Bs. 130 al
+  mes; el monto se cambia en Configuración → Institución). Al pagar, el salario va fijo en Bs. (la mitad por
+  quincena) y lo demás, como cestaticket y bonos en $ a la tasa del pago. Cada línea guarda sus Bs. y el neto en Bs.
+  es la suma, para que no se pierdan céntimos.
+- **Pago a dos cuentas**: si el trabajador tiene dos cuentas, al pagar se elige la del salario y la del cestaticket y
+  los bonos. Los recibos dicen cuánto se depositó en cada una (el salario a la primera; lo demás, menos las
+  deducciones, a la segunda).
 - No cambia nada de lo que pidió el contador anterior (recibo solo en Bs., libro de ventas anterior y columna
   Representante del flujo de caja). No hace falta publicar reglas de Firestore.
 
