@@ -51,6 +51,7 @@ function renderFinanzas() {
       ["gastos", "📉 Gastos"],
       ["flujo", "💹 Flujo de Caja"],
       ["libro", "📒 Libro"],
+      ["fiscales", "📚 Libros fiscales"],
       ["porpagar", "🧾 Por pagar"],
       ["conciliacion", "🏦 Conciliación"],
     ]
@@ -131,6 +132,7 @@ function renderFinanzas() {
   }
 
   ${st === "libro" ? renderLibroFinanzas(anio, mesPad) : ""}
+  ${st === "fiscales" ? renderLibrosFiscales(anio, mesPad) : ""}
   ${st === "porpagar" ? renderCuentasPagar() : ""}
   ${st === "conciliacion" ? renderConciliacion() : ""}
   ${
@@ -222,6 +224,7 @@ function renderModalFinanza(m) {
         <div id="fin-equiv" style="display:none;background:#e8f0fe;border-radius:10px;padding:0.65rem 0.85rem;font-size:0.82rem;color:#003366"></div>
         <div class="field"><label class="field-label">Responsable</label><input class="inp" id="fin-resp" placeholder="Quién realizó el gasto/ingreso" value="${pre ? escHtml(pre.proveedor) : ""}"/></div>
         <div class="field"><label class="field-label">Observaciones</label><textarea class="inp" id="fin-obs" rows="2" placeholder="Detalles adicionales"></textarea></div>
+        ${isIng ? "" : htmlFacturaCompraForm()}
         <div id="fin-err"></div>
       </div>
     </div>
@@ -264,6 +267,7 @@ function renderModalVerFinanza(m) {
             ? `<div style="margin-top:0.5rem;padding:0.7rem 1rem;background:#f0f4ff;border-radius:10px;display:flex;justify-content:space-between"><span style="font-weight:700;color:#003366">En bolívares${b.estimada ? " (est.)" : ""}</span><span style="font-weight:800;color:#003366">${fmtBs(b.bs)}</span></div><div style="font-size:0.7rem;color:#888;text-align:right;margin-top:3px">Tasa BCV ${fechaCorta(b.fecha)}: Bs. ${fmtTasa(b.tasa)}</div>`
             : `<div style="font-size:0.72rem;color:#b8860b;margin-top:0.5rem">Sin tasa BCV registrada para esta fecha</div>`;
         })()}
+        ${htmlFacturaDeGasto(f)}
       </div>
       <div class="modal-actions">
         ${rolUsuario === "director" ? `<button class="btn btn-danger btn-sm" onclick="eliminarFinanza('${f.id}')">🗑️ Eliminar</button>` : ""}
@@ -489,6 +493,27 @@ async function guardarFinanza(tipo) {
     err("El monto es muy pequeño para la tasa indicada");
     return;
   }
+  // Factura del proveedor (libro de compras): se revisa antes de guardar el gasto
+  const fc = tipo === "gasto" ? leerFacturaForm() : null;
+  if (fc) {
+    const e = revisarFacturaCompra(fc.factura);
+    if (e) return err("Factura: " + e);
+    if (fc.proveedorNuevo && proveedorPorRif(fc.proveedorNuevo.rif))
+      return err("Ya hay un proveedor con el RIF " + fc.proveedorNuevo.rif + ": elígelo en la lista");
+    const total = calcFacturaCompra(fc.factura).totalIgtf;
+    if (
+      c.mon === "VES" &&
+      Math.abs(total - c.bs) > 0.01 &&
+      !confirm(
+        "El gasto es de " +
+          fmtBs(c.bs) +
+          " y la factura suma " +
+          fmtBs(total) +
+          ".\n¿Guardar de todos modos? (por ejemplo, si se pagó solo una parte)"
+      )
+    )
+      return;
+  }
   const errFecha = revisarFechaMovimiento(fecha);
   if (errFecha === "cancelado") return;
   if (errFecha) return err(errFecha);
@@ -506,7 +531,9 @@ async function guardarFinanza(tipo) {
     registradoPor: correoUsuario(),
     timestamp: firebase.firestore.FieldValue.serverTimestamp(),
   };
+  if (fc) datos.factura = fc.factura;
   try {
+    if (fc && fc.proveedorNuevo) await guardarListaProveedores(listaConProveedor(proveedores, fc.proveedorNuevo));
     const ref = await db.collection("finanzas").add(datos);
     datos.id = ref.id;
     ponerEnLista(finanzas, datos);

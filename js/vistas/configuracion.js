@@ -33,6 +33,7 @@ async function cargarConfig() {
       configDocentes = docsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
       configRespaldo = respSnap.exists ? respSnap.data() : { ultimo: "" };
       configResumenQ = rqSnap.exists ? rqSnap.data() : { visto: "" };
+      await cargarProveedores();
     }
   } catch (e) {
     console.error(e);
@@ -300,7 +301,7 @@ function renderConfigInstitucion() {
     <div class="field"><label class="field-label">Dirección</label>
       <input class="inp" id="inst-direccion" value="${escHtml(inst.direccion) || "Turumo - Caucagüita, Estado Miranda"}" placeholder="Dirección"/></div>
     <div class="field"><label class="field-label">RIF del plantel</label>
-      <input class="inp" id="inst-rif" value="${escHtml(inst.rif) || ""}" placeholder="J-12345678-9"/></div>
+      <input class="inp" id="inst-rif" value="${escHtml(inst.rif) || RIF_COLEGIO}" placeholder="J-12345678-9"/></div>
     <div class="field"><label class="field-label">Directora</label>
       <input class="inp" id="inst-directora" value="${escHtml(inst.directora) || "Lic. Ligia Herrera"}" placeholder="Nombre y título"/></div>
     <div class="field"><label class="field-label">Cédula de la directora <span style="font-weight:400;color:#888">(para las constancias)</span></label>

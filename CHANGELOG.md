@@ -1,5 +1,25 @@
 # Historial de cambios
 
+## Diciembre 2026 — Libros fiscales del contador nuevo y recibo legal de nómina
+
+- **💰 Finanzas → 📚 Libros fiscales** (mes elegido arriba): **libro de ventas** y **libro de compras** en Excel con
+  las columnas de la plantilla del contador nuevo (encabezado con nombre y RIF del colegio, totales y resumen del
+  período), en bolívares.
+  - Ventas: un renglón por recibo, como **venta exenta**, con el representante y su cédula. Los recibos sin tasa BCV
+    van en 0 con una nota, y los de uniformes salen marcados para que el contador diga si llevan IVA.
+  - Compras: sale de los gastos que tienen su **factura del proveedor** anotada. Las notas de crédito restan.
+- **Nuevo gasto** tiene la casilla **«Tiene factura del proveedor»**: proveedor (de la lista o nuevo), documento
+  (factura, nota de débito o de crédito), fecha, N° de factura, N° de control, base imponible, alícuota (16 % u 8 %),
+  IVA (se calcula solo y se puede corregir como diga la factura), exento e IGTF 3 % si se pagó en divisas. Avisa si el
+  total de la factura no es igual al gasto. En «Ver gasto» sale la factura.
+- **🏢 Proveedores**: lista con RIF, nombre, dirección y teléfono (`config/proveedores`).
+- **👷 Nómina → Historial → «📄 Legal»**: recibo de pago legal (art. 106 LOTTT) con el RIF y la dirección del colegio,
+  la cédula, el cargo y la fecha de ingreso del trabajador, el período con sus fechas, el **salario**, el
+  **cestaticket** y los **bonos** por separado, las deducciones, el neto en Bs. y **en letras**, y la firma y la
+  **huella**. Sale original (trabajador) y copia (colegio) en una hoja. El recibo de siempre no cambia.
+- No cambia nada de lo que pidió el contador anterior (recibo solo en Bs., libro de ventas anterior y columna
+  Representante del flujo de caja). No hace falta publicar reglas de Firestore.
+
 ## Noviembre 2026 — Control de estudio carga materias e indicadores
 
 - **Control de estudio** ahora entra a **⚙️ Configuración**, solo a **📚 Materias** (materias de cada año de media

@@ -295,6 +295,7 @@ function renderHistorialNomina() {
         <div class="item-right">
           <div class="item-amount" style="color:#e53e3e">${fmt(h.monto)}</div>${b.bs != null ? `<div style="font-size:0.68rem;color:#888">${fmtBs(b.bs)}</div>` : ""}
           <button class="btn btn-print btn-sm" style="margin-top:4px;font-size:0.68rem;padding:0.25rem 0.5rem" onclick="event.stopPropagation();imprimirReciboNomina(null,'${h.id}')">🖨️ Recibo</button>
+          ${tipo === "pago" ? `<button class="btn btn-print btn-sm recibo-legal" style="margin-top:4px;font-size:0.68rem;padding:0.25rem 0.5rem" title="Recibo legal: salario, cestaticket y bonos por separado, en Bs., con firma y huella" onclick="event.stopPropagation();imprimirReciboLegalNomina('${h.id}')">📄 Legal</button>` : ""}
           ${rolUsuario === "director" ? `<button class="btn btn-danger btn-sm" style="margin-top:4px;font-size:0.68rem;padding:0.25rem 0.5rem" onclick="event.stopPropagation();eliminarPagoNomina('${h.id}')">🗑️ Eliminar</button>` : ""}
         </div>
       </div>
