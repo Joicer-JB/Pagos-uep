@@ -122,6 +122,7 @@ function filaTrabajador(t) {
           ${badgesClases(t)}
           <span class="badge badge-gray">${t.frecuencia === "mensual" ? "📆 Mensual" : "🔁 Quincenal"}</span>
           ${t.bonoAlimentacion ? `<span class="badge badge-green">🍽️ ${fmt(t.bonoAlimentacion)}</span>` : ""}
+          ${t.tarjetaIntegral ? `<span class="badge badge-green">💳 ${fmt(t.tarjetaIntegral)}</span>` : ""}
           ${t.bonoProductividad ? `<span class="badge badge-gold">⭐ ${fmt(t.bonoProductividad)}</span>` : ""}
           ${t.descuento ? `<span class="badge badge-red">- ${fmt(t.descuento)}</span>` : ""}
           ${adel > 0 ? `<span class="badge badge-gold">💸 Adelanto por descontar ${fmt(adel)}</span>` : ""}

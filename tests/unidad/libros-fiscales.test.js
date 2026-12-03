@@ -226,10 +226,10 @@ test("recibo legal: fechas del período y grupos (salario, cestaticket, bonos)",
   assert.deepEqual(f(`fechasPeriodo("2026-12-Q1")`), { desde: "2026-12-01", hasta: "2026-12-15" });
   assert.deepEqual(f(`fechasPeriodo("2026-12-M")`), { desde: "2026-12-01", hasta: "2026-12-31" });
   assert.deepEqual(
-    ["Salario base", "Horas de Primaria", "Bono alimentación", "Bono productividad", "Guardia"].map((c) =>
-      f(`grupoAsignacion(${JSON.stringify(c)})`)
+    ["Salario base", "Horas de Primaria", "Bono alimentación", "Tarjeta integral", "Bono productividad", "Guardia"].map(
+      (c) => f(`grupoAsignacion(${JSON.stringify(c)})`)
     ),
-    ["salario", "salario", "cestaticket", "bonos", "bonos"]
+    ["salario", "salario", "cestaticket", "cestaticket", "bonos", "bonos"]
   );
 });
 
@@ -237,6 +237,7 @@ test("salario mínimo: fijo en Bs. (la mitad por quincena); en $ a la tasa de ho
   poner("configInst", {});
   app.evaluar(`tasas = { [todayStr()]: 400 }`);
   const t = { salarioMinimo: true, salario: 99, bonoAlimentacion: 40, bonoProductividad: 20, frecuencia: "quincenal" };
+  assert.equal(f(`devengadoMensual({ salarioMinimo: true, bonoAlimentacion: 40, tarjetaIntegral: 224 })`), 264.33);
   assert.equal(f(`salarioUsd(${JSON.stringify(t)})`), 0.33);
   assert.equal(f(`devengadoMensual(${JSON.stringify(t)})`), 60.33);
   assert.equal(f(`tipoPagoTrabajador({ salarioMinimo: true })`), "fijo");

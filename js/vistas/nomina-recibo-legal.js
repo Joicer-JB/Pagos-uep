@@ -97,16 +97,22 @@ function fechasPeriodo(periodo) {
 // Grupos del recibo: salario (salario base y horas de clase), cestaticket (bono de alimentación) y bonos y otros
 function grupoAsignacion(concepto) {
   if (concepto === "Salario base" || /^Horas de /.test(concepto || "")) return "salario";
-  if (concepto === "Bono alimentación") return "cestaticket";
+  if (concepto === "Bono alimentación" || concepto === "Tarjeta integral") return "cestaticket";
   return "bonos";
 }
 const GRUPOS_RECIBO_LEGAL = [
   ["salario", "Salario"],
-  ["cestaticket", "Cestaticket"],
+  ["cestaticket", "Cestaticket y tarjeta integral (no salariales)"],
   ["bonos", "Bonos y otros conceptos"],
 ];
 const nombreConceptoLegal = (c) =>
-  c === "Salario base" ? "Salario" : c === "Bono alimentación" ? "Cestaticket (bono de alimentación)" : c;
+  c === "Salario base"
+    ? "Salario"
+    : c === "Bono alimentación"
+      ? "Cestaticket (bono de alimentación)"
+      : c === "Tarjeta integral"
+        ? "Tarjeta integral (art. 105 LOTTT)"
+        : c;
 
 function imprimirReciboLegalNomina(movId) {
   const r = datosReciboNomina(null, movId);

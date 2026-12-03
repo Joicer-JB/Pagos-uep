@@ -21,6 +21,8 @@
   mes; el monto se cambia en Configuración → Institución). Al pagar, el salario va fijo en Bs. (la mitad por
   quincena) y lo demás, como cestaticket y bonos en $ a la tasa del pago. Cada línea guarda sus Bs. y el neto en Bs.
   es la suma, para que no se pierdan céntimos.
+- **Tarjeta integral** (art. 105 LOTTT, complemento del cestaticket, no salarial): campo nuevo en la ficha y en el
+  pago, como en la ficha de empleado del colegio. En el recibo legal va junto al cestaticket como no salarial.
 - **Pago a dos cuentas**: si el trabajador tiene dos cuentas, al pagar se elige la del salario y la del cestaticket y
   los bonos. Los recibos dicen cuánto se depositó en cada una (el salario a la primera; lo demás, menos las
   deducciones, a la segunda).

@@ -79,14 +79,15 @@ function resumenSueldoForm() {
     salarioMinimo: !!(document.getElementById("t-salmin") || {}).checked,
     salario: v("t-salario"),
     bonoAlimentacion: v("t-balim"),
+    tarjetaIntegral: v("t-tint"),
     bonoProductividad: v("t-bprod"),
     descuento: v("t-desc"),
     horas: leerHorasForm().lista,
   };
-  const fijo = r2(salarioUsd(t) + t.bonoAlimentacion + t.bonoProductividad),
+  const fijo = r2(salarioUsd(t) + t.bonoAlimentacion + t.tarjetaIntegral + t.bonoProductividad),
     horas = montoHorasMes(t);
   const minimo = t.salarioMinimo
-    ? ` · salario mínimo <strong>${fmtBs(salarioMinimoBs())}</strong> + bonos ${fmt(r2(t.bonoAlimentacion + t.bonoProductividad))}`
+    ? ` · salario mínimo <strong>${fmtBs(salarioMinimoBs())}</strong> + bonos ${fmt(r2(t.bonoAlimentacion + t.tarjetaIntegral + t.bonoProductividad))}`
     : "";
   out.innerHTML =
     fijo + horas > 0 || t.salarioMinimo
@@ -253,9 +254,12 @@ function renderFormTrabajador(data = {}) {
         <div class="field"><label class="field-label">¿Cómo se le paga?</label>
           <select class="inp" id="t-frec"><option value="quincenal" ${data.frecuencia !== "mensual" ? "selected" : ""}>🔁 Por quincenas (la mitad cada una)</option><option value="mensual" ${data.frecuencia === "mensual" ? "selected" : ""}>📆 Una vez al mes</option></select></div>
       </div>
-      <div style="font-size:0.72rem;color:#888;margin-top:-0.3rem">Si solo trabaja por horas, deja el salario vacío. Con el salario mínimo, lo demás que gana va como bono alimentación (cestaticket) y bono de productividad.</div>
+      <div style="font-size:0.72rem;color:#888;margin-top:-0.3rem">Si solo trabaja por horas, deja el salario vacío. Con el salario mínimo, lo demás que gana va como bono alimentación (cestaticket), tarjeta integral y bonos.</div>
       <div class="form-row">
         <div class="field"><label class="field-label">🍽️ Bono alimentación (mensual)</label>${campoDolar("t-balim", data.bonoAlimentacion).replace('inputmode="decimal"', 'inputmode="decimal" oninput="resumenSueldoForm()"')}</div>
+        <div class="field"><label class="field-label">💳 Tarjeta integral (mensual) <span style="font-weight:400;color:#888">(art. 105 LOTTT, no salarial)</span></label>${campoDolar("t-tint", data.tarjetaIntegral).replace('inputmode="decimal"', 'inputmode="decimal" oninput="resumenSueldoForm()"')}</div>
+      </div>
+      <div class="form-row">
         <div class="field"><label class="field-label">⭐ Bono productividad (mensual)</label>${campoDolar("t-bprod", data.bonoProductividad).replace('inputmode="decimal"', 'inputmode="decimal" oninput="resumenSueldoForm()"')}</div>
       </div>
       <div class="form-row">
@@ -320,6 +324,7 @@ async function guardarTrabajador(editId) {
     salario: (document.getElementById("t-salmin") || {}).checked ? 0 : parseFmt(val("t-salario")),
     frecuencia: val("t-frec") === "mensual" ? "mensual" : "quincenal",
     bonoAlimentacion: parseFmt(val("t-balim")),
+    tarjetaIntegral: parseFmt(val("t-tint")),
     bonoProductividad: parseFmt(val("t-bprod")),
     descuento: parseFmt(val("t-desc")),
     descuentoConcepto: val("t-desc-concepto"),
@@ -448,6 +453,7 @@ function renderModalVerTrabajador(m) {
         ${titulo("💰 Lo que gana al mes")}
         ${t.salario || t.salarioMinimo ? fila("Salario base", textoSalario(t), "#003366") : ""}
         ${t.bonoAlimentacion ? fila("Bono alimentación", fmt(t.bonoAlimentacion), "#1a9e5c") : ""}
+        ${t.tarjetaIntegral ? fila("Tarjeta integral", fmt(t.tarjetaIntegral), "#1a9e5c") : ""}
         ${t.bonoProductividad ? fila("Bono productividad", fmt(t.bonoProductividad), "#b8860b") : ""}
         ${horasDe(t)
           .map((h) =>
@@ -540,6 +546,7 @@ function imprimirFichaTrabajador(trabId) {
     ${fila("Forma de pago", ETIQ_TIPO_PAGO[tipoPagoTrabajador(t)] + " · " + (t.frecuencia === "mensual" ? "mensual" : "por quincenas"))}
     ${t.salario || t.salarioMinimo ? fila("Salario base mensual", textoSalario(t)) : ""}
     ${t.bonoAlimentacion ? fila("Bono alimentación", fmt(t.bonoAlimentacion)) : ""}
+    ${t.tarjetaIntegral ? fila("Tarjeta integral (art. 105 LOTTT)", fmt(t.tarjetaIntegral)) : ""}
     ${t.bonoProductividad ? fila("Bono productividad", fmt(t.bonoProductividad)) : ""}
     ${horasDe(t)
       .map((h) =>

@@ -77,7 +77,9 @@ const ETIQ_TIPO_PAGO = { fijo: "💼 Sueldo fijo", horas: "⏱️ Por horas", mi
 const detalleHoras = (horas, tarifa) => String(r2(horas)).replace(".", ",") + " h × " + fmt(tarifa);
 // Lo que gana un trabajador al mes (salario + bonos + horas), antes de deducciones
 const devengadoMensual = (t) =>
-  r2(salarioUsd(t) + (t.bonoAlimentacion || 0) + (t.bonoProductividad || 0) + montoHorasMes(t));
+  r2(
+    salarioUsd(t) + (t.bonoAlimentacion || 0) + (t.tarjetaIntegral || 0) + (t.bonoProductividad || 0) + montoHorasMes(t)
+  );
 const netoMensual = (t) => r2(devengadoMensual(t) - (t.descuento || 0));
 
 // Movimientos de nómina de un trabajador (los pagos viejos, sin «nomina», cuentan como pagos)
@@ -161,6 +163,7 @@ function sugerenciaPago(t, periodo) {
   const asignaciones = [
     ["Salario base", t.salarioMinimo ? 0 : t.salario],
     ["Bono alimentación", t.bonoAlimentacion],
+    ["Tarjeta integral", t.tarjetaIntegral],
     ["Bono productividad", t.bonoProductividad],
   ]
     .map(([concepto, v]) => ({ concepto, monto: r2((v || 0) * f) }))

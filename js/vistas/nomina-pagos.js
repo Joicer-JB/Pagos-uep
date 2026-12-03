@@ -99,9 +99,14 @@ function renderModalPagoNomina(m) {
             <div style="position:relative"><span style="position:absolute;left:1rem;top:50%;transform:translateY(-50%);color:#1a9e5c;font-weight:700">$</span>
             <input class="inp" id="pn-balim" placeholder="0,00" inputmode="decimal" style="padding-left:2rem" oninput="fmtInput(this);calcNetoNomina()"/></div></div>
         </div>
-        <div class="field"><label class="field-label">⭐ Bono productividad</label>
-          <div style="position:relative"><span style="position:absolute;left:1rem;top:50%;transform:translateY(-50%);color:#1a9e5c;font-weight:700">$</span>
-          <input class="inp" id="pn-bprod" placeholder="0,00" inputmode="decimal" style="padding-left:2rem" oninput="fmtInput(this);calcNetoNomina()"/></div></div>
+        <div class="form-row">
+          <div class="field"><label class="field-label">💳 Tarjeta integral</label>
+            <div style="position:relative"><span style="position:absolute;left:1rem;top:50%;transform:translateY(-50%);color:#1a9e5c;font-weight:700">$</span>
+            <input class="inp" id="pn-tint" placeholder="0,00" inputmode="decimal" style="padding-left:2rem" oninput="fmtInput(this);calcNetoNomina()"/></div></div>
+          <div class="field"><label class="field-label">⭐ Bono productividad</label>
+            <div style="position:relative"><span style="position:absolute;left:1rem;top:50%;transform:translateY(-50%);color:#1a9e5c;font-weight:700">$</span>
+            <input class="inp" id="pn-bprod" placeholder="0,00" inputmode="decimal" style="padding-left:2rem" oninput="fmtInput(this);calcNetoNomina()"/></div></div>
+        </div>
         <div id="pn-horas"></div>
         <div class="field">
           <label class="field-label">Otros conceptos <span style="font-weight:400;color:#888">(opcional: horas extra, guardias…)</span></label>
@@ -179,6 +184,7 @@ function autoFillMontoNomina(trabId) {
         ? `Salario mínimo <span style="font-weight:400;color:#888">(fijo: ${fmtBs(pnSalarioBs)})</span>`
         : "Salario base";
   setValor("pn-balim", de("Bono alimentación"));
+  setValor("pn-tint", de("Tarjeta integral"));
   setValor("pn-bprod", de("Bono productividad"));
   // Horas de clase: las que da normalmente en el período; se cambian por las que trabajó
   pnHoras = s.asignaciones.filter((a) => a.horas);
@@ -237,6 +243,7 @@ function leerFormNomina() {
   const asignaciones = [
     ["Salario base", "pn-monto"],
     ["Bono alimentación", "pn-balim"],
+    ["Tarjeta integral", "pn-tint"],
     ["Bono productividad", "pn-bprod"],
   ]
     .map(([concepto, id]) => ({ concepto, monto: r2(parseFmt((document.getElementById(id) || {}).value || "0")) }))
