@@ -30,6 +30,9 @@ nuevo("a2", "Pedro Zambrano", "1er Año");
 nuevo("a3", "Rosa Mejías", "1er Año");
 nuevo("a4", "Tomás Ruiz", "1er Año");
 nuevo("b1", "Daniela Mora", "5to Año");
+// 3er Año: a nadie le han cargado Química, y uno tiene Física reprobada
+nuevo("c1", "Elena Paz", "3er Año");
+nuevo("c2", "Jorge Rivas", "3er Año");
 const ts = { seconds: 1791000000, nanoseconds: 0 };
 // Una evaluación por materia en el 1er lapso: la nota del lapso es esa misma
 const lapso1 = (estId, notas) => {
@@ -48,6 +51,9 @@ lapso1("a3", primero(20, 9, 20)); // Rosa: 16,3, con Lengua reprobada
 lapso1("a4", { Matemáticas: 15 }); // Tomás: le faltan materias
 lapso1("est4", Object.fromEntries(MATERIAS_5TO.map((m) => [m, 20]))); // Carlos: 20
 lapso1("b1", Object.fromEntries(MATERIAS_5TO.map((m) => [m, 12]))); // Daniela: 12
+const sinQuimica = MATERIAS_5TO.filter((m) => m !== "Química");
+lapso1("c1", Object.fromEntries(sinQuimica.map((m) => [m, 17])));
+lapso1("c2", Object.fromEntries(sinQuimica.map((m) => [m, m === "Física" ? 8 : 15])));
 semilla.ponerFichas(datos);
 
 let nav, s;
@@ -75,6 +81,7 @@ test("el año con mejor promedio: el de todos sus estudiantes con notas", async 
   assert.deepEqual(await filas(".honor-anios-tabla"), [
     ["🥇", "1er Año", "17,3", "5 de 5", "1"],
     ["🥈", "5to Año", "16", "2 de 2", "-"],
+    ["🥉", "3er Año", "15,7", "2 de 2", "1"],
   ]);
 });
 
@@ -95,12 +102,26 @@ test("mejores promedios: solo con nota en todas las materias y sin reprobadas; l
   );
   assert.deepEqual(anios, [
     ["1er Año", ["Andrea Blanco", "Luis Alberto Gómez", "Pedro Zambrano"]],
+    ["3er Año", []],
     ["5to Año", ["Carlos Eduardo Díaz", "Daniela Mora"]],
   ]);
   assert.match(
     await s.pagina.textContent(".ayuda"),
-    /No entran: 1 estudiante todavía sin nota en todas sus materias · 1 con alguna materia reprobada/
+    /No entran: 3 estudiantes todavía sin nota en todas sus materias · 1 con alguna materia reprobada/
   );
+  // Cada salón dice por qué no entran sus estudiantes: así se sabe qué falta cargar
+  const motivos = await s.pagina.$$eval(".honor-anio", (d) =>
+    d.map((x) => [x.querySelector(".section-title").textContent, x.querySelector(".honor-motivos")?.textContent || ""])
+  );
+  assert.deepEqual(motivos, [
+    [
+      "1er Año",
+      "No entran: 1 estudiante sin nota en: Inglés (1), Lengua y Literatura (1) · 1 estudiante con alguna materia reprobada.",
+    ],
+    ["3er Año", "No entran: 2 estudiantes sin nota en: Química (2)."],
+    ["5to Año", ""],
+  ]);
+  assert.match(await s.pagina.textContent(".honor-anio:nth-child(2)"), /Todavía no entra nadie de este salón/);
 
   // Con las reprobadas: Rosa entra en el 5° puesto, marcada
   await s.pagina.check("#honor-reprobadas");
@@ -122,12 +143,14 @@ test("los mejores de cada salón (año y sección): el mejor, o los 3, 5 o 10 me
   assert.deepEqual(await salones(), [
     ["1er Año", ["Andrea Blanco", "Luis Alberto Gómez"]],
     ["1er Año B", ["Pedro Zambrano"]],
+    ["3er Año", []],
     ["5to Año", ["Carlos Eduardo Díaz", "Daniela Mora"]],
   ]);
   await s.pagina.selectOption("#honor-por-salon", "1");
   assert.deepEqual(await salones(), [
     ["1er Año", ["Andrea Blanco"]],
     ["1er Año B", ["Pedro Zambrano"]],
+    ["3er Año", []],
     ["5to Año", ["Carlos Eduardo Díaz"]],
   ]);
   await s.pagina.selectOption("#honor-por-salon", "3");
@@ -144,6 +167,8 @@ test("por lapso, e impreso para la cartelera", async () => {
   assert.match(html, /CUADRO DE HONOR/);
   assert.match(html, /Años con mejor promedio[\s\S]*1er Año[\s\S]*17,3/);
   assert.match(html, /Carlos Eduardo Díaz/);
+  // En la hoja impresa no van los motivos ni los salones sin nadie
+  assert.doesNotMatch(html, /No entran|Todavía no entra nadie/);
   // El buscador lleva aquí
   assert.ok(await llamar(`accionesBusq(nB("mejores promedios")).some((a) => /Cuadro de honor/.test(a.titulo))`));
   assert.deepEqual(s.errores, []);
