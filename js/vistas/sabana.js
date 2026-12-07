@@ -555,8 +555,8 @@ const ESTILOS_SABANA =
   .sab-hoja th,.sab-hoja td{padding:2px 4px;line-height:1.15}.sab-hoja .firmas{margin-top:22px}.sab-hoja .leyenda{margin:3px 0 0}.sab-hoja table{margin-bottom:2px}.sab-hoja tfoot{display:table-row-group}
   /* N°, estudiante y cédula al ancho justo de su texto (completo): el espacio que sobra es para las notas */
   .sab-hoja td.sab-num,.sab-hoja td.sab-nombre,.sab-hoja td.sab-ced{width:1%}
-  /* Todo el año (muchas columnas): el nombre puede ir en dos líneas y las notas con menos relleno a los lados */
-  .sab-anio td.sab-nombre{white-space:normal;min-width:11em}.sab-anio th,.sab-anio td{padding:2px 1.5px}
+  /* Todo el año (muchas columnas): las notas con menos relleno a los lados */
+  .sab-anio th,.sab-anio td{padding:2px 1.5px}
   @page{size:legal landscape;margin:7mm}`;
 // Ancho útil de la hoja oficio horizontal: 33 cm menos los dos márgenes de 7 mm
 const ANCHO_UTIL_OFICIO_MM = 330 - 14;
