@@ -111,6 +111,10 @@ jobs:
         uses: actions/upload-pages-artifact@v4
         with:
           path: _sitio
+          # un nombre por intento: así «Re-run» vuelve a publicar (con el mismo nombre falla por «Multiple artifacts»)
+          name: github-pages-${{ github.run_attempt }}
       - id: deploy
         if: steps.modo.outputs.tipo == 'workflow'
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
