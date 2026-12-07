@@ -63,45 +63,77 @@ function promediosPorAnio(periodo) {
     .sort((a, b) => b.promedio - a.promedio || ordenGrados(a.grado, b.grado));
 }
 
-// {general: top 10, porSalon: [{salon, lista: los n mejores}], anios: promediosPorAnio, incompletos, conReprobada}
+// {general: top 10, porSalon: [{salon, lista: los n mejores, inscritos, sinNota, faltan, reprobada}],
+//  anios: promediosPorAnio, incompletos, conReprobada}
+// Cada salón dice por qué no entran sus estudiantes: cuántos no tienen nota en todas sus materias (y en cuáles
+// falta, {materia: cuántos}) y cuántos tienen alguna reprobada. Así se ve qué falta cargar cuando un año no sale.
 function cuadroHonor(periodo, incluirReprobadas, porSalon = 3) {
   const candidatos = [];
+  const salonesMap = new Map();
   let incompletos = 0,
     conReprobada = 0;
   estudiantes
     .filter((e) => activo(e) && e.grado && getNivel(e.grado) === "media")
     .forEach((est) => {
+      const nombre = nombreSalon(est);
+      const sal = salonesMap.get(nombre) || { est, inscritos: 0, sinNota: 0, faltan: {}, reprobada: 0 };
+      salonesMap.set(nombre, sal);
+      sal.inscritos++;
+      const materias = getAreas(est.grado);
       const n = notasPeriodoHonor(est, periodo);
       if (!n.length || n.some((x) => x === null)) {
         if (n.some((x) => x !== null)) incompletos++;
+        sal.sinNota++;
+        n.forEach((x, i) => x === null && (sal.faltan[materias[i]] = (sal.faltan[materias[i]] || 0) + 1));
         return;
       }
       const reprobadas = n.filter((x) => x < 10).length;
       if (reprobadas && !incluirReprobadas) {
         conReprobada++;
+        sal.reprobada++;
         return;
       }
       candidatos.push({ est, promedio: unDecimal(n.reduce((a, b) => a + b, 0) / n.length), reprobadas });
     });
   // Cada salón: año y sección (si el año tiene una sola sección, es el año)
-  const salones = [...new Map(candidatos.map((c) => [nombreSalon(c.est), c.est])).entries()].sort(
+  const salones = [...salonesMap.entries()].sort(
     (a, b) =>
-      ordenGrados(a[1].grado, b[1].grado) || String(a[1].seccion || "").localeCompare(String(b[1].seccion || ""))
+      ordenGrados(a[1].est.grado, b[1].est.grado) ||
+      String(a[1].est.seccion || "").localeCompare(String(b[1].est.seccion || ""))
   );
   return {
     general: puestosHonor(candidatos, 10, periodo),
-    porSalon: salones.map(([salon]) => ({
+    porSalon: salones.map(([salon, sal]) => ({
       salon,
       lista: puestosHonor(
         candidatos.filter((c) => nombreSalon(c.est) === salon),
         porSalon,
         periodo
       ),
+      inscritos: sal.inscritos,
+      sinNota: sal.sinNota,
+      faltan: sal.faltan,
+      reprobada: sal.reprobada,
     })),
     anios: promediosPorAnio(periodo),
     incompletos,
     conReprobada,
   };
+}
+
+// Por qué no entran los estudiantes de un salón: «12 sin nota en Química (12), Física (3) · 2 con materia reprobada»
+function motivosSalonHonor(a) {
+  const est = (n) => `${n} estudiante${n > 1 ? "s" : ""}`;
+  const faltan = Object.entries(a.faltan)
+    .sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))
+    .map(([m, n]) => `${escHtml(m)} (${n})`)
+    .join(", ");
+  return [
+    a.sinNota ? `${est(a.sinNota)} sin nota en: ${faltan}` : "",
+    a.reprobada ? `${est(a.reprobada)} con alguna materia reprobada` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 const medallaHonor = (p) => MEDALLAS[p - 1] || p + "°";
@@ -122,19 +154,28 @@ function htmlAniosHonor(anios) {
       })
       .join("")}</tbody></table>`;
 }
-function htmlCuadroHonor(c) {
+// En pantalla cada salón dice quiénes no entran y por qué; impreso solo van los salones con estudiantes en el cuadro
+function htmlSalonesHonor(c, pantalla) {
+  const salones = c.porSalon.filter((a) => a.lista.length || pantalla);
+  if (!salones.length) return "";
+  return `<div class="section-title">Los mejores de cada salón</div>
+    <div class="honor-anios">${salones
+      .map((a) => {
+        const motivos = pantalla ? motivosSalonHonor(a) : "";
+        return `<div class="honor-anio"><div class="section-title">${escHtml(a.salon)}</div>
+      ${a.lista.length ? `<table class="sab-tabla honor-tabla"><tbody>${a.lista.map((x) => filaHonor(x, false)).join("")}</tbody></table>` : `<div class="honor-nadie">Todavía no entra nadie de este salón.</div>`}${
+        motivos ? `<div class="ayuda honor-motivos">No entran: ${motivos}.</div>` : ""
+      }</div>`;
+      })
+      .join("")}</div>`;
+}
+function htmlCuadroHonor(c, pantalla) {
   if (!c.general.length)
-    return `${htmlAniosHonor(c.anios)}<div class="empty-state" style="padding:0.8rem">Los mejores promedios aparecen cuando haya estudiantes con nota en todas sus materias.</div>`;
+    return `${htmlAniosHonor(c.anios)}<div class="empty-state" style="padding:0.8rem">Los mejores promedios aparecen cuando haya estudiantes con nota en todas sus materias.</div>${pantalla ? htmlSalonesHonor(c, true) : ""}`;
   return `${htmlAniosHonor(c.anios)}<div class="section-title">Mejores promedios de media general</div>
     <table class="sab-tabla honor-tabla"><thead><tr><th>Puesto</th><th style="text-align:left">Estudiante</th><th>Año</th><th>Promedio</th></tr></thead>
     <tbody>${c.general.map((x) => filaHonor(x, true)).join("")}</tbody></table>
-    <div class="section-title">Los mejores de cada salón</div>
-    <div class="honor-anios">${c.porSalon
-      .map(
-        (a) => `<div class="honor-anio"><div class="section-title">${escHtml(a.salon)}</div>
-      <table class="sab-tabla honor-tabla"><tbody>${a.lista.map((x) => filaHonor(x, false)).join("")}</tbody></table></div>`
-      )
-      .join("")}</div>`;
+    ${htmlSalonesHonor(c, pantalla)}`;
 }
 function notaExcluidosHonor(c) {
   return [
@@ -171,8 +212,8 @@ function renderCuadroHonor() {
   </div>
   <div class="card cuadro-honor">${
     c.general.length || c.anios.length
-      ? htmlCuadroHonor(c)
-      : `<div class="empty-state">🏆 Todavía no hay estudiantes de media general con nota en todas sus materias en el ${escHtml(nombrePeriodoHonor(periodo))}.</div>`
+      ? htmlCuadroHonor(c, true)
+      : `<div class="empty-state">🏆 Todavía no hay estudiantes de media general con nota en todas sus materias en el ${escHtml(nombrePeriodoHonor(periodo))}.</div>${htmlSalonesHonor(c, true)}`
   }</div>`;
 }
 

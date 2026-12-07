@@ -781,6 +781,16 @@ textarea.inp {
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 0.6rem;
 }
+.honor-nadie {
+  font-size: 0.8rem;
+  color: #7a5c00;
+  background: #fff8e1;
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+}
+.honor-motivos {
+  margin: 0.3rem 0 0.4rem;
+}
 
 /* Profesores: quién da cada materia, y las materias de otros profesores (en gris) */
 .sab-tabla th small.sab-prof {
