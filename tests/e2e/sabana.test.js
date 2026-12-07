@@ -231,7 +231,7 @@ test("se imprime en hoja horizontal y se descarga en Excel, con los cambios del 
   await s.pagina.click("text=Imprimir");
   const html = await llamar(`window.__IMPRESIONES__.at(-1).html`);
   assert.match(html, /SÁBANA DE NOTAS/);
-  assert.match(html, /@page\{size:330mm 216mm;/); // hoja oficio horizontal (21,6 × 33 cm, no la «legal» de 35,6 cm)
+  assert.match(html, /@page\{size:330mm 216mm;margin:7mm 10mm 7mm 16mm\}/); // hoja oficio horizontal (21,6 × 33 cm, no la «legal» de 35,6 cm)
   assert.match(html, /class="enc-escudo" src="data:image\/png;base64,iVBOR/); // con el escudo del colegio
   assert.match(html, /background:#0b3d91;color:#fff[^"]*">(<span[^>]*>★<\/span>){8}/); // franja con las 8 estrellas
   assert.match(html, /Pedro Zambrano/);
@@ -272,7 +272,7 @@ test("la sábana impresa va en UNA hoja oficio, a lo ancho y legible, aunque el 
     "Fotografía y Turismo",
     "Orientación y Convivencia",
   ];
-  const hoja = Math.floor((316 / 25.4) * 96); // 33 cm menos los márgenes de 7 mm, en píxeles
+  const hoja = Math.floor((304 / 25.4) * 96); // 33 cm menos los márgenes de los lados (16 y 10 mm), en píxeles
   const medir = (tablas, hoja) =>
     [...tablas].map((t) => {
       t.closest("body, .cuerpo").style.width = hoja + "px"; // como en la hoja
@@ -303,7 +303,7 @@ test("la sábana impresa va en UNA hoja oficio, a lo ancho y legible, aunque el 
   // Un lapso: letra de 9 px o más, sin achicar la tabla
   await llamar(`filtros.sabVer = "Lapso 1"; imprimirSabana()`);
   let html = await llamar(`window.__IMPRESIONES__.at(-1).html`);
-  assert.match(html, /<table class="sab-tabla" data-ancho-mm="316"/);
+  assert.match(html, /<table class="sab-tabla" data-ancho-mm="304"/);
   assert.doesNotMatch(html, /Hoja 1 de/);
   revisar(await enVentana(html), "lapso, en la computadora", 9);
 

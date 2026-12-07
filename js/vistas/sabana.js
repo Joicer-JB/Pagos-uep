@@ -548,6 +548,10 @@ const ESTILOS_SABANA_BASE = `*{box-sizing:border-box}html{-webkit-print-color-ad
   .firmas{display:flex;justify-content:space-around;margin-top:34px;break-inside:avoid}.firmas div{border-top:1px solid #333;width:190px;text-align:center;padding-top:3px;font-size:10px}
   .no-print{margin-bottom:8px;padding:6px 14px;background:#003366;color:#fff;border:none;border-radius:8px;cursor:pointer}
   @media print{.no-print{display:none}body{padding:0}}`;
+// Márgenes a los lados: las impresoras del colegio no llegan a imprimir pegado al borde y cortaban la columna N° con
+// 7 mm; a la izquierda se deja más porque es donde cortaban (las fotos de Joicer, 07/12/2026)
+const MARGEN_IZQUIERDO_MM = 16,
+  MARGEN_DERECHO_MM = 10;
 const ESTILOS_SABANA =
   ESTILOS_SABANA_BASE +
   // Los nombres de las materias pasan a dos líneas en vez de ensanchar sus columnas; una fila no se parte entre hojas
@@ -557,11 +561,11 @@ const ESTILOS_SABANA =
   .sab-hoja td.sab-num,.sab-hoja td.sab-nombre,.sab-hoja td.sab-ced{width:1%}
   /* Todo el año (muchas columnas): las notas con menos relleno a los lados */
   .sab-anio th,.sab-anio td{padding:2px 1.5px}
-  @page{size:330mm 216mm;margin:7mm}`;
+  @page{size:330mm 216mm;margin:7mm ${MARGEN_DERECHO_MM}mm 7mm ${MARGEN_IZQUIERDO_MM}mm}`;
 // La hoja oficio de aquí mide 21,6 × 33 cm: no es la «legal» de CSS (21,6 × 35,6 cm). Con «legal» el navegador armaba
 // la página 2,6 cm más ancha que el papel y la impresora cortaba los lados; por eso va la medida exacta.
-// Ancho útil de la hoja oficio horizontal: 33 cm menos los dos márgenes de 7 mm
-const ANCHO_UTIL_OFICIO_MM = 330 - 14;
+// Ancho útil de la hoja oficio horizontal: 33 cm menos los márgenes de los lados
+const ANCHO_UTIL_OFICIO_MM = 330 - MARGEN_IZQUIERDO_MM - MARGEN_DERECHO_MM;
 // Alto para la tabla en la hoja oficio horizontal: 21,6 cm menos los márgenes y el encabezado (escudo y franja)
 const ALTO_TABLA_OFICIO_MM = 216 - 14 - 42;
 const ALTO_FIRMAS_MM = 18; // la leyenda y las firmas, debajo de la tabla
