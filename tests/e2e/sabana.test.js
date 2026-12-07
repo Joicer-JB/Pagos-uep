@@ -231,7 +231,7 @@ test("se imprime en hoja horizontal y se descarga en Excel, con los cambios del 
   await s.pagina.click("text=Imprimir");
   const html = await llamar(`window.__IMPRESIONES__.at(-1).html`);
   assert.match(html, /SÁBANA DE NOTAS/);
-  assert.match(html, /@page\{size:legal landscape/); // hoja oficio horizontal
+  assert.match(html, /@page\{size:330mm 216mm;/); // hoja oficio horizontal (21,6 × 33 cm, no la «legal» de 35,6 cm)
   assert.match(html, /class="enc-escudo" src="data:image\/png;base64,iVBOR/); // con el escudo del colegio
   assert.match(html, /background:#0b3d91;color:#fff[^"]*">(<span[^>]*>★<\/span>){8}/); // franja con las 8 estrellas
   assert.match(html, /Pedro Zambrano/);

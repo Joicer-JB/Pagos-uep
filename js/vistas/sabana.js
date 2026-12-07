@@ -557,7 +557,9 @@ const ESTILOS_SABANA =
   .sab-hoja td.sab-num,.sab-hoja td.sab-nombre,.sab-hoja td.sab-ced{width:1%}
   /* Todo el año (muchas columnas): las notas con menos relleno a los lados */
   .sab-anio th,.sab-anio td{padding:2px 1.5px}
-  @page{size:legal landscape;margin:7mm}`;
+  @page{size:330mm 216mm;margin:7mm}`;
+// La hoja oficio de aquí mide 21,6 × 33 cm: no es la «legal» de CSS (21,6 × 35,6 cm). Con «legal» el navegador armaba
+// la página 2,6 cm más ancha que el papel y la impresora cortaba los lados; por eso va la medida exacta.
 // Ancho útil de la hoja oficio horizontal: 33 cm menos los dos márgenes de 7 mm
 const ANCHO_UTIL_OFICIO_MM = 330 - 14;
 // Alto para la tabla en la hoja oficio horizontal: 21,6 cm menos los márgenes y el encabezado (escudo y franja)
