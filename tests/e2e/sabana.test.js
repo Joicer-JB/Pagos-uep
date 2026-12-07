@@ -253,6 +253,69 @@ test("se imprime en hoja horizontal y se descarga en Excel, con los cambios del 
   assert.ok(wb.Sheets["Sábana"]["!merges"].some((m) => m.s.c === 3 && m.e.c === 7)); // «Matemáticas» sobre sus 5 columnas
 });
 
+test("la sábana impresa cabe a lo ancho de la hoja oficio y se lee bien, aunque el año tenga muchas materias", async () => {
+  // 10 materias con nombres largos (50 columnas de notas). Antes se cortaba por la derecha (las últimas materias y
+  // el promedio), sobre todo en la app instalada, donde no corría el ajuste de la letra. Ahora van 5 y 5 en dos
+  // hojas, con letra de 9 px o más, y cada tabla cabe a lo ancho.
+  const antes = await llamar(`JSON.stringify(configMaterias["1er Año"])`);
+  await llamar(`configMaterias["1er Año"] = ["Castellano", "Inglés y otras Lenguas Extranjeras", "Matemáticas",
+    "Educación Física", "Arte y Patrimonio", "Ciencias Naturales", "Geografía, Historia y Ciudadanía",
+    "Orientación y Convivencia", "Participación en Grupos de Creación, Recreación y Producción",
+    "Formación para la Soberanía Nacional"]; filtros.sabVer = "anio"; imprimirSabana()`);
+  const html = await llamar(`window.__IMPRESIONES__.at(-1).html`);
+  assert.match(html, /<table class="sab-tabla" data-ancho-mm="316"/); // 33 cm menos los márgenes de 7 mm
+  assert.match(html, /Hoja 1 de 2[\s\S]*Materias 1 a 5 de 10[\s\S]*Hoja 2 de 2[\s\S]*Materias 6 a 10 de 10/);
+  const hoja = Math.floor((316 / 25.4) * 96); // en píxeles
+  const medir = (tablas, hoja) =>
+    [...tablas].map((t) => {
+      t.closest("body, .cuerpo").style.width = hoja + "px"; // como en la hoja
+      return {
+        ancho: Math.ceil(t.getBoundingClientRect().width),
+        letra: parseFloat(t.style.fontSize),
+        zoom: t.style.zoom,
+        materias: [...t.querySelectorAll("thead tr:first-child th")].map((th) => th.childNodes[0].textContent),
+      };
+    });
+  const revisar = (tablas, donde) => {
+    assert.equal(tablas.length, 2, donde);
+    assert.deepEqual(tablas[0].materias.slice(3), [
+      "Castellano",
+      "Inglés y otras Lenguas Extranjeras",
+      "Matemáticas",
+      "Educación Física",
+      "Arte y Patrimonio",
+    ]);
+    assert.equal(tablas[1].materias.at(-1), "Promedio"); // el promedio, en la última hoja
+    tablas.forEach((t) => {
+      assert.ok(t.ancho <= hoja, `${donde}: cabe a lo ancho (${t.ancho} de ${hoja})`);
+      assert.ok(t.letra >= 9, `${donde}: letra legible (${t.letra} px)`);
+      assert.equal(t.zoom, "", `${donde}: sin achicar la tabla`);
+    });
+  };
+
+  // En la computadora: ventana nueva (más ancha que la hoja); el ajuste corre dentro del documento
+  const ventana = await s.pagina.context().newPage();
+  await ventana.setViewportSize({ width: 1920, height: 900 });
+  await ventana.setContent(html);
+  revisar(await ventana.locator("table[data-ancho-mm]").evaluateAll(medir, hoja), "ventana");
+  await ventana.close();
+
+  // En la app instalada: el documento se muestra encima de la app (ahí no corren sus <script>)
+  await llamar(`window.__matchMediaOriginal = window.matchMedia;
+    window.matchMedia = (q) => (q.includes("standalone") ? { matches: true } : window.__matchMediaOriginal(q)); imprimirSabana()`);
+  revisar(
+    await s.pagina.evaluate(
+      ([f, hoja]) =>
+        eval(f)(document.querySelector(".impresion-hoja").shadowRoot.querySelectorAll("table[data-ancho-mm]"), hoja),
+      [medir.toString(), hoja]
+    ),
+    "app instalada"
+  );
+  await llamar(`window.matchMedia = window.__matchMediaOriginal; document.querySelector('[data-accion="volver"]').click();
+    configMaterias["1er Año"] = ${antes}; renderTabContent()`);
+  assert.deepEqual(s.errores, []);
+});
+
 test("plan de evaluación: nombres y porcentajes que deben sumar 100%, en uno o en los 3 lapsos", async () => {
   await llamar(
     `filtros.notasVista = "estudiante"; filtros.estSelId = "est2"; filtros.lapso = "Lapso 1"; renderTabContent()`
