@@ -231,7 +231,7 @@ test("se imprime en hoja horizontal y se descarga en Excel, con los cambios del 
   await s.pagina.click("text=Imprimir");
   const html = await llamar(`window.__IMPRESIONES__.at(-1).html`);
   assert.match(html, /SÁBANA DE NOTAS/);
-  assert.match(html, /@page\{size:legal landscape/); // hoja oficio horizontal
+  assert.match(html, /@page\{size:330mm 216mm;/); // hoja oficio horizontal (21,6 × 33 cm, no la «legal» de 35,6 cm)
   assert.match(html, /class="enc-escudo" src="data:image\/png;base64,iVBOR/); // con el escudo del colegio
   assert.match(html, /background:#0b3d91;color:#fff[^"]*">(<span[^>]*>★<\/span>){8}/); // franja con las 8 estrellas
   assert.match(html, /Pedro Zambrano/);
@@ -253,66 +253,83 @@ test("se imprime en hoja horizontal y se descarga en Excel, con los cambios del 
   assert.ok(wb.Sheets["Sábana"]["!merges"].some((m) => m.s.c === 3 && m.e.c === 7)); // «Matemáticas» sobre sus 5 columnas
 });
 
-test("la sábana impresa cabe a lo ancho de la hoja oficio y se lee bien, aunque el año tenga muchas materias", async () => {
-  // 10 materias con nombres largos (50 columnas de notas). Antes se cortaba por la derecha (las últimas materias y
-  // el promedio), sobre todo en la app instalada, donde no corría el ajuste de la letra. Ahora van 5 y 5 en dos
-  // hojas, con letra de 9 px o más, y cada tabla cabe a lo ancho.
+test("la sábana impresa va en UNA hoja oficio, a lo ancho y legible, aunque el año tenga muchas materias", async () => {
+  // 13 materias, como 4to y 5to año. Antes se cortaba por la derecha (en la app instalada no corría el ajuste de la
+  // letra) y luego se partía en dos hojas. Ahora todas las materias van en una sola hoja que cabe a lo ancho.
   const antes = await llamar(`JSON.stringify(configMaterias["1er Año"])`);
-  await llamar(`configMaterias["1er Año"] = ["Castellano", "Inglés y otras Lenguas Extranjeras", "Matemáticas",
-    "Educación Física", "Arte y Patrimonio", "Ciencias Naturales", "Geografía, Historia y Ciudadanía",
-    "Orientación y Convivencia", "Participación en Grupos de Creación, Recreación y Producción",
-    "Formación para la Soberanía Nacional"]; filtros.sabVer = "anio"; imprimirSabana()`);
-  const html = await llamar(`window.__IMPRESIONES__.at(-1).html`);
-  assert.match(html, /<table class="sab-tabla" data-ancho-mm="316"/); // 33 cm menos los márgenes de 7 mm
-  assert.match(html, /Hoja 1 de 2[\s\S]*Materias 1 a 5 de 10[\s\S]*Hoja 2 de 2[\s\S]*Materias 6 a 10 de 10/);
-  const hoja = Math.floor((316 / 25.4) * 96); // en píxeles
+  const MATERIAS = [
+    "Castellano",
+    "Matemáticas",
+    "Biología",
+    "Química",
+    "Física",
+    "GHC",
+    "FSN",
+    "Educ. Física",
+    "Inglés",
+    "Portugués",
+    "CRP",
+    "Fotografía y Turismo",
+    "Orientación y Convivencia",
+  ];
+  const hoja = Math.floor((316 / 25.4) * 96); // 33 cm menos los márgenes de 7 mm, en píxeles
   const medir = (tablas, hoja) =>
     [...tablas].map((t) => {
       t.closest("body, .cuerpo").style.width = hoja + "px"; // como en la hoja
       return {
         ancho: Math.ceil(t.getBoundingClientRect().width),
-        letra: parseFloat(t.style.fontSize),
-        zoom: t.style.zoom,
-        materias: [...t.querySelectorAll("thead tr:first-child th")].map((th) => th.childNodes[0].textContent),
+        letra: parseFloat(t.style.fontSize) * (Number(t.style.zoom) || 1),
+        titulos: [...t.querySelectorAll("thead tr:first-child th")].map((th) => th.childNodes[0].textContent),
+        subtitulos: [...t.querySelectorAll("thead tr:nth-child(2) th")].map((th) => th.textContent),
       };
     });
-  const revisar = (tablas, donde) => {
-    assert.equal(tablas.length, 2, donde);
-    assert.deepEqual(tablas[0].materias.slice(3), [
-      "Castellano",
-      "Inglés y otras Lenguas Extranjeras",
-      "Matemáticas",
-      "Educación Física",
-      "Arte y Patrimonio",
-    ]);
-    assert.equal(tablas[1].materias.at(-1), "Promedio"); // el promedio, en la última hoja
-    tablas.forEach((t) => {
-      assert.ok(t.ancho <= hoja, `${donde}: cabe a lo ancho (${t.ancho} de ${hoja})`);
-      assert.ok(t.letra >= 9, `${donde}: letra legible (${t.letra} px)`);
-      assert.equal(t.zoom, "", `${donde}: sin achicar la tabla`);
-    });
+  const revisar = ([t, ...otras], donde, letraMin) => {
+    assert.equal(otras.length, 0, `${donde}: una sola tabla`);
+    assert.deepEqual(t.titulos.slice(3, -1), MATERIAS, `${donde}: todas las materias`);
+    assert.ok(t.ancho <= hoja, `${donde}: cabe a lo ancho (${t.ancho} de ${hoja})`);
+    assert.ok(t.letra >= letraMin, `${donde}: letra legible (${t.letra} px)`);
+    return t;
   };
+  const enVentana = async (html) => {
+    const ventana = await s.pagina.context().newPage();
+    await ventana.setViewportSize({ width: 1920, height: 900 }); // más ancha que la hoja
+    await ventana.setContent(html);
+    const r = await ventana.locator("table[data-ancho-mm]").evaluateAll(medir, hoja);
+    await ventana.close();
+    return r;
+  };
+  await llamar(`configMaterias["1er Año"] = ${JSON.stringify(MATERIAS)}`);
 
-  // En la computadora: ventana nueva (más ancha que la hoja); el ajuste corre dentro del documento
-  const ventana = await s.pagina.context().newPage();
-  await ventana.setViewportSize({ width: 1920, height: 900 });
-  await ventana.setContent(html);
-  revisar(await ventana.locator("table[data-ancho-mm]").evaluateAll(medir, hoja), "ventana");
-  await ventana.close();
+  // Un lapso: letra de 9 px o más, sin achicar la tabla
+  await llamar(`filtros.sabVer = "Lapso 1"; imprimirSabana()`);
+  let html = await llamar(`window.__IMPRESIONES__.at(-1).html`);
+  assert.match(html, /<table class="sab-tabla" data-ancho-mm="316"/);
+  assert.doesNotMatch(html, /Hoja 1 de/);
+  revisar(await enVentana(html), "lapso, en la computadora", 9);
+
+  // Todo el año: 13 materias × 4 notas en una sola hoja; la M vacía no sale en papel (solo la de Matemáticas, que
+  // el consejo cambió a Luis, y la de Inglés, a Pedro)
+  await llamar(`filtros.sabVer = "anio"; imprimirSabana()`);
+  html = await llamar(`window.__IMPRESIONES__.at(-1).html`);
+  const t = revisar(await enVentana(html), "todo el año, en la computadora", 7);
+  assert.equal(t.subtitulos.filter((x) => x === "M").length, 2);
+  assert.equal(t.subtitulos.filter((x) => x === "Def.").length, 13);
 
   // En la app instalada: el documento se muestra encima de la app (ahí no corren sus <script>)
   await llamar(`window.__matchMediaOriginal = window.matchMedia;
-    window.matchMedia = (q) => (q.includes("standalone") ? { matches: true } : window.__matchMediaOriginal(q)); imprimirSabana()`);
+    window.matchMedia = (q) => (q.includes("standalone") ? { matches: true } : window.__matchMediaOriginal(q));
+    filtros.sabVer = "Lapso 1"; imprimirSabana()`);
   revisar(
     await s.pagina.evaluate(
       ([f, hoja]) =>
         eval(f)(document.querySelector(".impresion-hoja").shadowRoot.querySelectorAll("table[data-ancho-mm]"), hoja),
       [medir.toString(), hoja]
     ),
-    "app instalada"
+    "lapso, en la app instalada",
+    9
   );
   await llamar(`window.matchMedia = window.__matchMediaOriginal; document.querySelector('[data-accion="volver"]').click();
-    configMaterias["1er Año"] = ${antes}; renderTabContent()`);
+    configMaterias["1er Año"] = ${antes}; filtros.sabVer = "anio"; renderTabContent()`);
   assert.deepEqual(s.errores, []);
 });
 
