@@ -512,7 +512,7 @@ function estadoSabana() {
   return { grado, seccion, ver };
 }
 // Lo impreso usa el mismo diseño de la pantalla (azul del colegio, Def. y promedio resaltados, rojo debajo de 10) con
-// el escudo y la franja amarilla, azul y roja arriba. La sábana va en hoja oficio horizontal (21,6 × 33 cm), con la
+// el escudo y la franja amarilla, azul y roja arriba. La sábana va en UNA hoja oficio horizontal (21,6 × 33 cm), con la
 // letra lo más grande que quepa a lo ancho (ver ajustarTablaAlAncho en js/utils/impresion.js). El detalle y el cuadro de honor, en carta.
 const ESTILOS_SABANA_BASE = `*{box-sizing:border-box}html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body{font-family:"Segoe UI",Arial,sans-serif;font-size:11px;color:#1c2333;padding:10px;margin:0;background:#fff}
@@ -552,18 +552,21 @@ const ESTILOS_SABANA =
   ESTILOS_SABANA_BASE +
   // Los nombres de las materias pasan a dos líneas en vez de ensanchar sus columnas; una fila no se parte entre hojas
   `thead tr:first-child th{white-space:normal;line-height:1.15}tr{break-inside:avoid}
-  .sab-hoja+.sab-hoja{break-before:page}
-  .sab-hoja th,.sab-hoja td{padding:2px 4px;line-height:1.15}.sab-hoja .firmas{margin-top:22px}.sab-hoja .leyenda{margin:3px 0 0}.sab-hoja table{margin-bottom:2px}.sab-hoja tfoot{display:table-row-group}.sab-parte{font-size:10px;font-weight:700;color:#003366;margin:-4px 0 5px}
+  .sab-hoja th,.sab-hoja td{padding:2px 4px;line-height:1.15}.sab-hoja .firmas{margin-top:22px}.sab-hoja .leyenda{margin:3px 0 0}.sab-hoja table{margin-bottom:2px}.sab-hoja tfoot{display:table-row-group}
+  /* N°, estudiante y cédula al ancho justo de su texto (completo): el espacio que sobra es para las notas */
+  .sab-hoja td.sab-num,.sab-hoja td.sab-nombre,.sab-hoja td.sab-ced{width:1%}
+  /* Todo el año (muchas columnas): el nombre puede ir en dos líneas y las notas con menos relleno a los lados */
+  .sab-anio td.sab-nombre{white-space:normal;min-width:11em}.sab-anio th,.sab-anio td{padding:2px 1.5px}
   @page{size:legal landscape;margin:7mm}`;
 // Ancho útil de la hoja oficio horizontal: 33 cm menos los dos márgenes de 7 mm
 const ANCHO_UTIL_OFICIO_MM = 330 - 14;
 // Alto para la tabla en la hoja oficio horizontal: 21,6 cm menos los márgenes y el encabezado (escudo y franja)
 const ALTO_TABLA_OFICIO_MM = 216 - 14 - 42;
-const ALTO_FIRMAS_MM = 18; // la leyenda y las firmas, debajo de la tabla en la última hoja
+const ALTO_FIRMAS_MM = 18; // la leyenda y las firmas, debajo de la tabla
 // Letra más pequeña de la tabla impresa (px), para que las notas se sigan leyendo bien
 const LETRA_MIN_SABANA = 9;
-// …y la más grande (con secciones grandes se achica hasta la mínima para que cada hoja quepa entera)
-const LETRA_MAX_SABANA = 11;
+// …y la más grande (con secciones grandes se achica, sin bajar de la mínima, para que quepa en la hoja)
+const LETRA_MAX_SABANA = 12;
 const ESTILOS_CARTA = ESTILOS_SABANA_BASE + "@page{size:letter;margin:9mm}";
 function encabezadoSabana(titulo, detalle) {
   const inst = configInst || {};
@@ -578,41 +581,30 @@ function encabezadoSabana(titulo, detalle) {
   </header>
   ${franjaBandera("8px 0 10px")}`;
 }
-// Para que se lea bien, cada hoja lleva a lo sumo estas materias: si el año tiene más, la sábana sigue en otra hoja
-// con las demás (el N°, el estudiante y la cédula se repiten; el promedio va en la última). Todo el año: 5 columnas
-// por materia; un lapso: 1.
-const MATERIAS_POR_HOJA = { anio: 6, lapso: 12 };
-function partesSabana(d, ver) {
-  if (ver === "materia") return [d];
-  const anio = ver === "anio",
-    porMateria = anio ? LAPSOS.length + 2 : 1;
-  const n = d.cabecera[0].length - 4; // sin N°, estudiante, cédula y promedio
-  const hojas = Math.ceil(n / (anio ? MATERIAS_POR_HOJA.anio : MATERIAS_POR_HOJA.lapso));
-  if (hojas <= 1) return [d];
-  const porHoja = Math.ceil(n / hojas); // repartidas parejo: 10 materias → 5 y 5; 7 → 4 y 3
-  const partes = [];
-  for (let a = 0; a < n; a += porHoja) {
-    const b = Math.min(n, a + porHoja),
-      ultima = b === n;
-    const celdas = (lista) => [
-      ...lista.slice(a * porMateria, b * porMateria),
-      ...(ultima ? lista.slice(n * porMateria) : []),
-    ];
-    const fila0 = d.cabecera[0];
-    partes.push({
-      ...d,
-      desde: a + 1,
-      hasta: b,
-      total: n,
-      cabecera: [
-        [...fila0.slice(0, 3), ...fila0.slice(3 + a, 3 + b), ...(ultima ? fila0.slice(3 + n) : [])],
-        ...(anio ? [d.cabecera[1].slice(a * porMateria, b * porMateria)] : []),
-      ],
-      filas: d.filas.map((f) => ({ ...f, celdas: celdas(f.celdas) })),
-      pie: d.pie.map((p) => ({ ...p, celdas: celdas(p.celdas) })),
-    });
-  }
-  return partes;
+// En papel, la columna M (la nota que cambió el consejo) de una materia sale solo si alguien la tiene: vacía no dice
+// nada y quita espacio a las notas. Así todo el año cabe en una sola hoja con letra que se lee.
+function sinColumnasMVacias(d) {
+  const tipos = d.filas.length ? d.filas[0].celdas.map((c) => c.tipo) : [];
+  const quitar = new Set(tipos.map((t, i) => (t === "mod" && d.filas.every((f) => f.celdas[i].v === null) ? i : -1)));
+  quitar.delete(-1);
+  if (!quitar.size || d.cabecera.length < 2) return d;
+  const filtrar = (lista) => lista.filter((x, i) => !quitar.has(i));
+  // Cada materia ocupa sus columnas seguidas en la 2.ª fila del título: se le resta la M si se quitó
+  let col = 0;
+  const fila0 = d.cabecera[0].map((c, j) => {
+    if (j < 3 || !c.cs) return c;
+    const desde = col;
+    col += c.cs;
+    let cs = 0;
+    for (let i = desde; i < col; i++) if (!quitar.has(i)) cs++;
+    return { ...c, cs };
+  });
+  return {
+    ...d,
+    cabecera: [fila0, filtrar(d.cabecera[1])],
+    filas: d.filas.map((f) => ({ ...f, celdas: filtrar(f.celdas) })),
+    pie: d.pie.map((p) => ({ ...p, celdas: filtrar(p.celdas) })),
+  };
 }
 function imprimirSabana() {
   const { grado, seccion, ver } = estadoSabana();
@@ -623,32 +615,26 @@ function imprimirSabana() {
       ? d.materia + (d.profesor ? " · Prof. " + d.profesor : "")
       : (vistasSabana().find(([k]) => k === ver) || [])[1];
   const detalle = `${escHtml(grado)}${seccion ? " · Sección " + escHtml(seccion) : ""} · ${escHtml(vista || "")}`;
-  const partes = partesSabana(d, ver);
   const ajustes = htmlAjustesSabana(ajustesSabana(grado, seccion), false),
     revision = ver === "anio" ? htmlRevisionSabana(revisionesSabana(grado, seccion), false) : "";
   const conAnexos = !!(ajustes + revision).trim(); // las firmas van al final, después de los cambios del consejo
-  const leyenda = `<div class="leyenda">Def.: definitiva de los 3 lapsos · M: nota modificada por el consejo · Rojo: menos de 10 · cursiva: faltan evaluaciones o lapsos (nota provisional).</div>`;
-  const firmas = `<div class="firmas"><div>Docente guía</div><div>Coordinación</div><div>Dirección</div></div>`;
-  const hojas = partes
-    .map(
-      (p, i) => `<section class="sab-hoja">
-    ${encabezadoSabana("SÁBANA DE NOTAS", detalle + (partes.length > 1 ? ` · Hoja ${i + 1} de ${partes.length}` : ""))}
-    ${partes.length > 1 ? `<div class="sab-parte">Materias ${p.desde} a ${p.hasta} de ${p.total}${i < partes.length - 1 ? " · sigue en la hoja " + (i + 2) : " · con el promedio"}</div>` : ""}
-    ${htmlTablaSabana(p, false, ` data-ancho-mm="${ANCHO_UTIL_OFICIO_MM}" data-letra-min="${LETRA_MIN_SABANA}" data-letra-max="${LETRA_MAX_SABANA}" data-alto-mm="${ALTO_TABLA_OFICIO_MM - (i === partes.length - 1 && !conAnexos ? ALTO_FIRMAS_MM : 0)}"`)}
-    ${i === partes.length - 1 ? leyenda + (conAnexos ? "" : firmas) : ""}
-  </section>`
-    )
-    .join("");
+  const alto = ALTO_TABLA_OFICIO_MM - (conAnexos ? 0 : ALTO_FIRMAS_MM);
   const w = abrirVentanaImpresion();
   w.document
     .write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Sábana ${escHtml(grado)}</title><style>${ESTILOS_SABANA}</style></head><body>
     <button class="no-print" onclick="window.print()">🖨️ Imprimir</button>
-    ${hojas}
-    ${conAnexos ? ajustes + revision + firmas : ""}
+    <section class="sab-hoja${ver === "anio" ? " sab-anio" : ""}">
+    ${encabezadoSabana("SÁBANA DE NOTAS", detalle)}
+    ${htmlTablaSabana(sinColumnasMVacias(d), false, ` data-ancho-mm="${ANCHO_UTIL_OFICIO_MM}" data-letra-min="${LETRA_MIN_SABANA}" data-letra-max="${LETRA_MAX_SABANA}" data-alto-mm="${alto}"`)}
+    <div class="leyenda">Def.: definitiva de los 3 lapsos · M: nota modificada por el consejo · Rojo: menos de 10 · cursiva: faltan evaluaciones o lapsos (nota provisional).</div>
+    ${conAnexos ? "" : FIRMAS_SABANA}
+    </section>
+    ${conAnexos ? ajustes + revision + FIRMAS_SABANA : ""}
     ${SCRIPT_AJUSTAR_TABLAS}
   </body></html>`);
   w.document.close();
 }
+const FIRMAS_SABANA = `<div class="firmas"><div>Docente guía</div><div>Coordinación</div><div>Dirección</div></div>`;
 function imprimirDetalleEstudiante(estId) {
   const est = estudiantes.find((e) => e.id === estId);
   if (!est) return;
