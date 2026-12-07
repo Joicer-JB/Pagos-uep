@@ -117,6 +117,8 @@ function ventanaEnPagina() {
         estilos = `.cuerpo{background:#fff;color:#222}${css}`;
         cuerpo = doc.body.innerHTML;
         hoja.innerHTML = `<style>${estilos}</style><div class="cuerpo">${cuerpo}</div>`;
+        // Aquí no corren los <script> del documento: las tablas anchas (la sábana) se ajustan a la hoja desde aquí
+        hoja.querySelectorAll("table[data-ancho-mm]").forEach(ajustarTablaAlAncho);
         // Los documentos que se imprimían solos al abrirse (window.onload → print) lo siguen haciendo
         if (/window\.onload\s*=\s*function\s*\(\)\s*\{\s*window\.print\(\)/.test(html)) imprimir();
       },
@@ -155,6 +157,32 @@ async function imagenDeDocumento(host, estilos, cuerpo) {
   ctx.drawImage(img, 0, 0);
   return new Promise((ok, no) => lienzo.toBlob((b) => (b ? ok(b) : no(new Error("sin imagen"))), "image/png"));
 }
+
+// Tabla ancha (la sábana) a lo ancho de la hoja: <table data-ancho-mm="316"> (el ancho útil de la hoja en mm).
+// Se mide la tabla con ese ancho exacto (no con el de la ventana, que en la computadora es más ancha que la hoja) y
+// se achica la letra (de data-letra-max a data-letra-min) hasta que quepa; con data-alto-mm también se achica para
+// que quepa a lo alto en una hoja, sin bajar de la mínima (si no, sigue en la otra hoja). Si ni con la letra más
+// pequeña cabe a lo ancho, se achica toda la tabla (zoom) para que nunca se corte la última columna. Corre también dentro del documento impreso (ver SCRIPT_AJUSTAR_TABLAS).
+function ajustarTablaAlAncho(t) {
+  const px = (mm) => Math.floor((Number(mm) / 25.4) * 96);
+  const ancho = px(t.dataset.anchoMm),
+    alto = px(t.dataset.altoMm || 0);
+  if (!ancho) return;
+  const max = Number(t.dataset.letraMax) || 13,
+    min = Number(t.dataset.letraMin) || 7;
+  t.style.zoom = "";
+  t.style.width = ancho + "px"; // se mide en el ancho de la hoja
+  let f = max;
+  t.style.fontSize = f + "px";
+  while ((t.offsetWidth > ancho || (alto && t.offsetHeight > alto)) && f > min) {
+    f = Math.max(min, f - 0.25);
+    t.style.fontSize = f + "px";
+  }
+  if (t.offsetWidth > ancho) t.style.zoom = String(Math.floor((ancho / t.offsetWidth) * 1000) / 1000);
+  t.style.width = ""; // vuelve al 100 % de la hoja
+}
+const SCRIPT_AJUSTAR_TABLAS = `<script>(function(){var ajustar=${ajustarTablaAlAncho.toString()};
+  document.querySelectorAll("table[data-ancho-mm]").forEach(ajustar);})();<\/script>`;
 
 // «2 por hoja»: el original y la copia en una hoja carta, con una línea para cortar. Solo si se marca la casilla
 // (cada equipo recuerda la elección, por separado para los recibos de pago y los de nómina).
