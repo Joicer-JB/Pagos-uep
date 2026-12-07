@@ -778,8 +778,19 @@ textarea.inp {
 }
 .honor-anios {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 0.6rem 1rem;
+}
+/* Cada salón cabe en su columna: la tabla no se sale encima de la de al lado y los nombres largos bajan de línea */
+.honor-anio {
+  min-width: 0;
+}
+.honor-anio .honor-tabla {
+  width: 100%;
+  min-width: 0;
+}
+.honor-anio .honor-tabla td {
+  white-space: normal;
 }
 .honor-nadie {
   font-size: 0.8rem;
