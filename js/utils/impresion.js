@@ -178,7 +178,7 @@ function ajustarTablaAlAncho(t) {
     f = Math.max(min, f - 0.25);
     t.style.fontSize = f + "px";
   }
-  if (t.offsetWidth > ancho) t.style.zoom = String(Math.floor((ancho / t.offsetWidth) * 1000) / 1000);
+  if (t.offsetWidth > ancho) t.style.zoom = String(Math.floor(((ancho - 4) / t.offsetWidth) * 1000) / 1000); // 4 px de holgura por el redondeo
   t.style.width = ""; // vuelve al 100 % de la hoja
 }
 const SCRIPT_AJUSTAR_TABLAS = `<script>(function(){var ajustar=${ajustarTablaAlAncho.toString()};
