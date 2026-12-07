@@ -12,7 +12,8 @@ const conReprobadasHonor = () => filtros.honorReprobadas === true;
 const POR_SALON_HONOR = [1, 3, 5, 10];
 const porSalonHonor = () =>
   POR_SALON_HONOR.includes(Number(filtros.honorPorSalon)) ? Number(filtros.honorPorSalon) : 3;
-const nombreSalon = (est) => (est.grado || "") + (est.seccion ? " " + est.seccion : "");
+// Sin sección es la «U», como en la boleta y la ficha (seccionDe, calificaciones.js): así no sale un salón aparte
+const nombreSalon = (est) => (est.grado || "") + " " + seccionDe(est);
 const nombrePeriodoHonor = (p) => (p === "anio" ? "año escolar completo" : p);
 
 // Nota de cada materia del estudiante en el período: la definitiva, o la del lapso (null = sin nota)
@@ -99,7 +100,7 @@ function cuadroHonor(periodo, incluirReprobadas, porSalon = 3) {
   const salones = [...salonesMap.entries()].sort(
     (a, b) =>
       ordenGrados(a[1].est.grado, b[1].est.grado) ||
-      String(a[1].est.seccion || "").localeCompare(String(b[1].est.seccion || ""))
+      String(seccionDe(a[1].est)).localeCompare(String(seccionDe(b[1].est)))
   );
   return {
     general: puestosHonor(candidatos, 10, periodo),
@@ -140,7 +141,7 @@ const medallaHonor = (p) => MEDALLAS[p - 1] || p + "°";
 function filaHonor(x, conAnio) {
   return `<tr><td class="honor-puesto">${medallaHonor(x.puesto)}</td><td style="text-align:left"><strong>${escHtml(x.est.nombre)}</strong>${
     x.reprobadas ? ` <span class="badge badge-red">${x.reprobadas} reprobada${x.reprobadas > 1 ? "s" : ""}</span>` : ""
-  }</td>${conAnio ? `<td>${escHtml(x.est.grado)}${x.est.seccion ? " " + escHtml(x.est.seccion) : ""}</td>` : ""}<td class="honor-prom">${textoNota(x.promedio)}</td></tr>`;
+  }</td>${conAnio ? `<td>${escHtml(nombreSalon(x.est))}</td>` : ""}<td class="honor-prom">${textoNota(x.promedio)}</td></tr>`;
 }
 function htmlAniosHonor(anios) {
   if (!anios.length) return "";

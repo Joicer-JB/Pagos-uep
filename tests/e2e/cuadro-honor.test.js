@@ -33,6 +33,7 @@ nuevo("b1", "Daniela Mora", "5to Año");
 // 3er Año: a nadie le han cargado Química, y uno tiene Física reprobada
 nuevo("c1", "Elena Paz", "3er Año");
 nuevo("c2", "Jorge Rivas", "3er Año");
+col.estudiantes.c2.seccion = "U"; // con «U» escrita o sin sección es el mismo salón
 const ts = { seconds: 1791000000, nanoseconds: 0 };
 // Una evaluación por materia en el 1er lapso: la nota del lapso es esa misma
 const lapso1 = (estId, notas) => {
@@ -88,11 +89,11 @@ test("el año con mejor promedio: el de todos sus estudiantes con notas", async 
 test("mejores promedios: solo con nota en todas las materias y sin reprobadas; los empatados comparten el puesto", async () => {
   const general = await filas(".cuadro-honor > .honor-tabla:not(.honor-anios-tabla)");
   assert.deepEqual(general, [
-    ["🥇", "Carlos Eduardo Díaz", "5to Año", "20"],
-    ["🥈", "Andrea Blanco", "1er Año", "19,3"],
-    ["🥉", "Luis Alberto Gómez", "1er Año", "18"],
-    ["🥉", "Pedro Zambrano", "1er Año", "18"],
-    ["5°", "Daniela Mora", "5to Año", "12"],
+    ["🥇", "Carlos Eduardo Díaz", "5to Año U", "20"],
+    ["🥈", "Andrea Blanco", "1er Año U", "19,3"],
+    ["🥉", "Luis Alberto Gómez", "1er Año U", "18"],
+    ["🥉", "Pedro Zambrano", "1er Año U", "18"],
+    ["5°", "Daniela Mora", "5to Año U", "12"],
   ]);
   const anios = await s.pagina.$$eval(".honor-anio", (d) =>
     d.map((x) => [
@@ -101,9 +102,9 @@ test("mejores promedios: solo con nota en todas las materias y sin reprobadas; l
     ])
   );
   assert.deepEqual(anios, [
-    ["1er Año", ["Andrea Blanco", "Luis Alberto Gómez", "Pedro Zambrano"]],
-    ["3er Año", []],
-    ["5to Año", ["Carlos Eduardo Díaz", "Daniela Mora"]],
+    ["1er Año U", ["Andrea Blanco", "Luis Alberto Gómez", "Pedro Zambrano"]],
+    ["3er Año U", []],
+    ["5to Año U", ["Carlos Eduardo Díaz", "Daniela Mora"]],
   ]);
   assert.match(
     await s.pagina.textContent(".ayuda"),
@@ -115,18 +116,18 @@ test("mejores promedios: solo con nota en todas las materias y sin reprobadas; l
   );
   assert.deepEqual(motivos, [
     [
-      "1er Año",
+      "1er Año U",
       "No entran: 1 estudiante sin nota en: Inglés (1), Lengua y Literatura (1) · 1 estudiante con alguna materia reprobada.",
     ],
-    ["3er Año", "No entran: 2 estudiantes sin nota en: Química (2)."],
-    ["5to Año", ""],
+    ["3er Año U", "No entran: 2 estudiantes sin nota en: Química (2)."],
+    ["5to Año U", ""],
   ]);
   assert.match(await s.pagina.textContent(".honor-anio:nth-child(2)"), /Todavía no entra nadie de este salón/);
 
   // Con las reprobadas: Rosa entra en el 5° puesto, marcada
   await s.pagina.check("#honor-reprobadas");
   const con = await filas(".cuadro-honor > .honor-tabla:not(.honor-anios-tabla)");
-  assert.deepEqual(con[4], ["5°", "Rosa Mejías 1 reprobada", "1er Año", "16,3"]);
+  assert.deepEqual(con[4], ["5°", "Rosa Mejías 1 reprobada", "1er Año U", "16,3"]);
   await s.pagina.uncheck("#honor-reprobadas");
   assert.deepEqual(s.errores, []);
 });
@@ -141,20 +142,35 @@ test("los mejores de cada salón (año y sección): el mejor, o los 3, 5 o 10 me
       ])
     );
   assert.deepEqual(await salones(), [
-    ["1er Año", ["Andrea Blanco", "Luis Alberto Gómez"]],
     ["1er Año B", ["Pedro Zambrano"]],
-    ["3er Año", []],
-    ["5to Año", ["Carlos Eduardo Díaz", "Daniela Mora"]],
+    ["1er Año U", ["Andrea Blanco", "Luis Alberto Gómez"]],
+    ["3er Año U", []],
+    ["5to Año U", ["Carlos Eduardo Díaz", "Daniela Mora"]],
   ]);
   await s.pagina.selectOption("#honor-por-salon", "1");
   assert.deepEqual(await salones(), [
-    ["1er Año", ["Andrea Blanco"]],
     ["1er Año B", ["Pedro Zambrano"]],
-    ["3er Año", []],
-    ["5to Año", ["Carlos Eduardo Díaz"]],
+    ["1er Año U", ["Andrea Blanco"]],
+    ["3er Año U", []],
+    ["5to Año U", ["Carlos Eduardo Díaz"]],
   ]);
   await s.pagina.selectOption("#honor-por-salon", "3");
   await llamar(`estudiantes.find((e) => e.id === "a2").seccion = ""; renderTabContent()`);
+  // Con nombres largos cada tabla cabe en su columna (no se monta sobre la del salón de al lado)
+  await llamar(
+    `estudiantes.find((e) => e.id === "a1").nombre = "Andrea Valentina del Carmen Blanco Castañeda"; renderTabContent()`
+  );
+  const salidas = await s.pagina.$$eval(".honor-anio", (d) =>
+    d.map((x) => {
+      const t = x.querySelector("table");
+      return t ? t.getBoundingClientRect().right - x.getBoundingClientRect().right : 0;
+    })
+  );
+  assert.ok(
+    salidas.every((x) => x <= 1),
+    "se sale de su columna: " + salidas
+  );
+  await llamar(`estudiantes.find((e) => e.id === "a1").nombre = "Andrea Blanco"; renderTabContent()`);
 });
 
 test("por lapso, e impreso para la cartelera", async () => {
