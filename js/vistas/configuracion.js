@@ -506,6 +506,25 @@ async function eliminarDocente(id) {
     alert("Error: " + e.message);
   }
 }
+// El director no ve ni cambia contraseñas: Firebase le manda al docente un correo con un enlace para poner una nueva
+async function enviarEnlaceClaveDocente(correo) {
+  const btn = document.getElementById("doc-enlace-clave");
+  if (btn) btn.disabled = true;
+  try {
+    fbAuth.languageCode = "es";
+    await fbAuth.sendPasswordResetEmail(correo);
+    mostrarToast("📧 Enlace enviado a " + correo + " (que revise también spam)");
+  } catch (e) {
+    mostrarError(
+      "doc-err",
+      e.code === "auth/user-not-found"
+        ? "Ese correo no tiene cuenta en Firebase → Authentication. Elimina al docente y vuelve a crearlo."
+        : "No se pudo enviar el enlace (" + (e.code || e.message) + ")."
+    );
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
 function abrirModalNuevoDocente() {
   abrirModal({ tipo: "nuevo-docente" });
 }
@@ -537,7 +556,8 @@ function renderModalDocente(docenteId) {
         <div class="field"><label class="field-label">Cargo</label>
           <input class="inp" id="doc-cargo" value="${escHtml(d.cargo) || ""}" placeholder="Se rellena automáticamente" readonly style="background:#f0f4ff;color:#003366"/></div>
         <div class="field"><label class="field-label">Correo electrónico *</label>
-          <input class="inp" id="doc-correo" type="email" value="${escHtml(d.correo) || ""}" placeholder="correo@ejemplo.com" ${isEdit ? "readonly style='background:#f0f4ff'" : ""}/></div>
+          <input class="inp" id="doc-correo" type="email" value="${escHtml(d.correo) || ""}" placeholder="correo@ejemplo.com" ${isEdit ? "readonly style='background:#f0f4ff'" : ""}/>
+          ${isEdit && d.correo ? `<button type="button" class="btn btn-gray btn-sm" id="doc-enlace-clave" style="margin-top:0.35rem" onclick="enviarEnlaceClaveDocente('${escJs(d.correo)}')">📧 Enviarle un enlace para poner contraseña nueva</button>` : ""}</div>
         ${
           !isEdit
             ? `<div class="field"><label class="field-label">Contraseña temporal *</label>

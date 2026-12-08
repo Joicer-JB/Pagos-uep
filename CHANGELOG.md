@@ -1,5 +1,15 @@
 # Historial de cambios
 
+## Diciembre 2026 — La pantalla de entrada dice por qué no se pudo entrar
+
+- Antes **cualquier** falla al entrar decía «Correo o contraseña incorrectos» (también sin internet, con la cuenta
+  desactivada en Firebase, si el navegador no pasaba la verificación de seguridad o si no se podía leer el perfil).
+  Ahora cada falla dice su causa, con el código de Firebase entre paréntesis.
+- Si la contraseña se escribe con un **espacio de más** al principio o al final (al pegarla o por el teclado), también
+  entra: al crear un docente la contraseña se guarda sin esos espacios.
+- **Configuración → Docentes → ✏️ Editar** tiene **«📧 Enviarle un enlace para poner contraseña nueva»**: Firebase le
+  manda al docente un correo para cambiarla.
+
 ## Diciembre 2026 — Notas en vivo para control de estudio y docentes
 
 - Las **notas** quedan **en vivo** (como pagos y estudiantes): lo que un profesor guarda en su equipo aparece en la

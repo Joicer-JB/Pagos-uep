@@ -97,6 +97,43 @@ function abrirSesion({ rol, perfil }) {
   cargarTodo();
   escucharAutorizaciones();
 }
+// Códigos con los que Firebase dice que el correo o la contraseña no coinciden (según la versión dice uno u otro)
+const CLAVE_NO_COINCIDE = [
+  "auth/invalid-credential",
+  "auth/invalid-login-credentials",
+  "auth/wrong-password",
+  "auth/user-not-found",
+];
+// Mensaje de la pantalla de entrada según lo que falló de verdad. Antes todo decía «Correo o contraseña
+// incorrectos», también cuando faltaba internet, la cuenta estaba desactivada o el navegador no pasaba App Check.
+// El código va entre paréntesis para que se pueda averiguar la causa.
+function mensajeErrorEntrada(e) {
+  const code = (e && e.code) || "";
+  const cod = code ? " (" + code + ")" : "";
+  if (CLAVE_NO_COINCIDE.includes(code))
+    return "Correo o contraseña incorrectos. Revisa que el correo esté bien escrito; si no recuerdas la contraseña, toca «¿Olvidaste tu contraseña?».";
+  if (code === "auth/too-many-requests")
+    return "Demasiados intentos seguidos. Espera unos 15 minutos o toca «¿Olvidaste tu contraseña?».";
+  if (code === "auth/invalid-email") return "Ese correo no está bien escrito.";
+  if (code === "auth/user-disabled")
+    return "Esta cuenta está desactivada en Firebase. Pídele al director que la active.";
+  if (code === "auth/network-request-failed")
+    return "Sin conexión a internet. Intenta de nuevo cuando tengas conexión.";
+  if (/app-check|appCheck|recaptcha/i.test(code + " " + ((e && e.message) || "")))
+    return (
+      "Este navegador no pasó la verificación de seguridad" +
+      cod +
+      ". Actualiza el navegador (o usa Chrome) y vuelve a intentar."
+    );
+  if (code.startsWith("perfil/"))
+    return (
+      "La contraseña es correcta, pero no se pudo leer el perfil de la cuenta" +
+      " (" +
+      (e.detalle || "error") +
+      "). Revisa la conexión y vuelve a intentar; si sigue, avísale al director."
+    );
+  return "No se pudo entrar" + (cod || " (" + ((e && e.message) || "error") + ")") + ". Intenta de nuevo.";
+}
 // Botón «Entrar»: inicia sesión en Firebase y comprueba que el usuario tenga un rol
 async function doLogin() {
   const email = document.getElementById("l-email").value.trim();
@@ -113,8 +150,23 @@ async function doLogin() {
     // En la PC de la administradora (a veces compartida) la sesión se cierra al cerrar el navegador
     const P = firebase.auth.Auth.Persistence;
     await fbAuth.setPersistence(equipoCompartido(ROLES[email.toLowerCase()]) ? P.SESSION : P.LOCAL).catch(() => {});
-    const cred = await fbAuth.signInWithEmailAndPassword(email, pwd);
-    const r = await rolDe(cred.user);
+    let cred;
+    try {
+      cred = await fbAuth.signInWithEmailAndPassword(email, pwd);
+    } catch (e) {
+      // Al crear un docente la contraseña se guarda sin espacios al principio ni al final: si se escribió con uno
+      // (pasa al pegarla o con el autocompletar del teclado), se prueba también sin ellos
+      if (!CLAVE_NO_COINCIDE.includes(e.code) || pwd.trim() === pwd || !pwd.trim()) throw e;
+      cred = await fbAuth.signInWithEmailAndPassword(email, pwd.trim());
+    }
+    let r;
+    try {
+      r = await rolDe(cred.user);
+    } catch (e) {
+      // La contraseña era correcta, pero no se pudo leer su perfil: no es «contraseña incorrecta»
+      fbAuth.signOut();
+      throw Object.assign(new Error(e.message), { code: "perfil/" + (e.code || "error"), detalle: e.code });
+    }
     if (r) {
       iniciarSesion(r);
     } else {
@@ -124,9 +176,7 @@ async function doLogin() {
       btn.textContent = "🔐 Entrar al Sistema";
     }
   } catch (e) {
-    let msg = "Correo o contraseña incorrectos";
-    if (e.code === "auth/too-many-requests") msg = "Demasiados intentos. Intenta más tarde.";
-    mostrarError("login-err", msg);
+    mostrarError("login-err", mensajeErrorEntrada(e));
     btn.disabled = false;
     btn.textContent = "🔐 Entrar al Sistema";
   } finally {
