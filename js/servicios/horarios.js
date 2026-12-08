@@ -464,3 +464,34 @@ function revisarHorarioGrado(h) {
   }
   return "";
 }
+
+// ---- ⚙️ Config → 👤 Profesores: quién da cada materia, lleno solo. Primero lo que ya dice la app (el perfil del
+// docente o «Clases que da» en Nómina); si no, las hojas de las fotos (solo traen el primer nombre: se busca en Nómina).
+// Nunca adivina: si las fotos dicen dos profesores, o el nombre no está (o está repetido) en Nómina, lo avisa.
+// → { nombre, fuente: "app" | "fotos" | "", aviso }
+function sugerirProfesor(grado, materia) {
+  const aula = materia === DOCENTE_DE_AULA;
+  const enApp = aula ? docenteDeGradoSinLista(grado) : profesorSinLista(grado, materia);
+  if (enApp) return { nombre: enApp, fuente: "app", aviso: "" };
+  if (aula || !GRADOS_MG.includes(grado)) return { nombre: "", fuente: "", aviso: "" };
+  const k = normHorario(materia);
+  const enFotos = HORARIOS_FOTOS_MG.filter((p) =>
+    p.clases.some(
+      ([, , anio, mat]) =>
+        GRADOS_MG[anio - 1] === grado && normHorario(nombreMateriaMG(mat, (configMaterias || {})[grado]).nombre) === k
+    )
+  ).map((p) => p.nombre);
+  if (!enFotos.length) return { nombre: "", fuente: "", aviso: "" };
+  if (enFotos.length > 1)
+    return { nombre: "", fuente: "fotos", aviso: "Las fotos dicen " + enFotos.join(" y ") + ": escribe quién es" };
+  const quien = enFotos[0];
+  const hallados = buscarPorPrimerNombre(quien, trabajadores);
+  if (hallados.length === 1) return { nombre: hallados[0].nombre, fuente: "fotos", aviso: "" };
+  return {
+    nombre: quien,
+    fuente: "fotos",
+    aviso: hallados.length
+      ? "Hay " + hallados.length + " trabajadores llamados «" + quien + "» en Nómina: escribe el nombre completo"
+      : "«" + quien + "» no está en Nómina: escribe su nombre completo",
+  };
+}

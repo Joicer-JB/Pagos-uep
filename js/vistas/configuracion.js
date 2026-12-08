@@ -5,6 +5,7 @@ let configMaterias = {}; // {grado: [materias]} — media general, una lista por
 let configAreas = {}; // {primaria: [áreas], preescolar: [áreas]} — config/areas; vacío = las de siempre
 let configIndicadores = {}; // {grado__lapso__área: [indicadores], grado__área: [...] (todo el año), proyecto__grado__lapso: nombre}
 let configInst = {};
+let configProfesores = {}; // {grado: {materia: nombre}} — config/profesores; en Primaria e Inicial, «Docente de aula»
 let configLogos = {}; // {ministerio: "data:image/png;base64,…"} — logos que sube el director (config/logos)
 let configRespaldo = null; // { ultimo: "YYYY-MM-DD" } — fecha del último respaldo descargado (solo la ve el director)
 // Materias, indicadores y datos de la institución los usan todos los roles (notas, boletines, recibos).
@@ -12,13 +13,15 @@ let configRespaldo = null; // { ultimo: "YYYY-MM-DD" } — fecha del último res
 async function cargarConfig() {
   try {
     // El logo del Ministerio lo usan los boletines y constancias, que también imprimen docentes y control de estudio
-    const [instSnap, matSnap, indSnap, logosSnap, areasSnap] = await Promise.all([
+    const [instSnap, matSnap, indSnap, logosSnap, areasSnap, profSnap] = await Promise.all([
       db.collection("config").doc("institucion").get(),
       db.collection("config").doc("materias").get(),
       db.collection("config").doc("indicadores").get(),
       db.collection("config").doc("logos").get(),
       db.collection("config").doc("areas").get(),
+      db.collection("config").doc("profesores").get(),
     ]);
+    configProfesores = profSnap.exists ? profSnap.data() || {} : {};
     configAreas = areasSnap.exists ? areasSnap.data() : {};
     if (instSnap.exists) configInst = instSnap.data();
     if (matSnap.exists) configMaterias = matSnap.data();
@@ -52,6 +55,7 @@ function renderConfig() {
     ["docentes", "👨‍🏫 Docentes"],
     ["materias", "📚 Materias"],
     ["indicadores", "📋 Indicadores"],
+    ["profesores", "👤 Profesores"],
     ["institucion", "🏫 Institución"],
     ["anio", "📅 Año escolar"],
     ["bitacora", "🕵️ Bitácora"],
@@ -69,13 +73,15 @@ function renderConfig() {
           ? renderConfigMaterias()
           : st === "indicadores"
             ? renderConfigIndicadores()
-            : st === "anio"
-              ? renderConfigAnio()
-              : st === "bitacora"
-                ? renderConfigBitacora()
-                : st === "avisos"
-                  ? renderConfigAvisos()
-                  : renderConfigInstitucion()
+            : st === "profesores"
+              ? renderConfigProfesores()
+              : st === "anio"
+                ? renderConfigAnio()
+                : st === "bitacora"
+                  ? renderConfigBitacora()
+                  : st === "avisos"
+                    ? renderConfigAvisos()
+                    : renderConfigInstitucion()
     }
   </div>`;
 }
@@ -288,6 +294,127 @@ function renderConfigIndicadores() {
     </div>
   </div>
   <button class="btn btn-primary" onclick="guardarIndicadores()">💾 Guardar indicadores y proyecto</button>`;
+}
+// ── PROFESORES: quién da cada materia (sale en Notas, en la sábana y en la boleta de Primaria) ──
+// «🪄 Llenar solo» propone los nombres (servicios/horarios.js → sugerirProfesor) sin guardar nada: quedan en amarillo
+// para revisarlos, y solo «💾 Guardar» los escribe en config/profesores.
+let profBorrador = null; // {"grado::materia": nombre} mientras se edita; null = lo guardado
+let profSugeridos = {}; // {"grado::materia": {fuente, aviso}} de la última vez que se llenó solo
+function filasProfesores() {
+  const media = [
+    ...new Set([...GRADOS_MG, ...Object.keys(configMaterias || {}).filter((g) => getNivel(g) === "media")]),
+  ]
+    .sort(ordenGrados)
+    .map((g) => ({ titulo: g, filas: (configMaterias[g] || []).map((m) => ({ grado: g, materia: m })) }));
+  const aula = {
+    titulo: "Inicial y Primaria (docente de aula)",
+    filas: GRADOS_PRIM.map((g) => ({ grado: g, materia: DOCENTE_DE_AULA })),
+  };
+  return [...media, aula];
+}
+const claveProf = (f) => f.grado + "::" + f.materia;
+const valorProf = (f) =>
+  profBorrador && claveProf(f) in profBorrador ? profBorrador[claveProf(f)] : profesorGuardado(f.grado, f.materia);
+function renderConfigProfesores() {
+  const grupos = filasProfesores();
+  let n = 0;
+  const filas = [];
+  const html = grupos
+    .map((gr) => {
+      if (!gr.filas.length)
+        return `<div class="prof-grupo" style="margin-bottom:0.8rem"><div style="font-weight:700;color:#003366">${escHtml(gr.titulo)}</div><div style="font-size:0.78rem;color:#888">Sin materias: agrégalas primero en 📚 Materias.</div></div>`;
+      return `<div class="prof-grupo" style="margin-bottom:0.8rem"><div style="font-weight:700;color:#003366;margin-bottom:0.3rem">${escHtml(gr.titulo)}</div>
+      <table style="width:100%;border-collapse:collapse;font-size:0.8rem">${gr.filas
+        .map((f) => {
+          const i = n++;
+          filas.push(f);
+          const sug = profSugeridos[claveProf(f)];
+          const nuevo = sug && sug.nombre && profBorrador && profBorrador[claveProf(f)] === sug.nombre;
+          const etiqueta = sug
+            ? (nuevo
+                ? sug.fuente === "fotos"
+                  ? "📷 de las fotos de horarios"
+                  : "📋 de Nómina / perfil del docente"
+                : "") + (sug.aviso ? `<div style="color:#c05621">⚠️ ${escHtml(sug.aviso)}</div>` : "")
+            : "";
+          return `<tr class="prof-fila" style="border-bottom:1px dashed #eef2f9">
+          <td style="padding:0.3rem 0.4rem;width:42%">${escHtml(f.materia === DOCENTE_DE_AULA ? f.grado : f.materia)}</td>
+          <td style="padding:0.25rem 0.4rem"><input class="inp prof-inp" id="prof-${i}" list="prof-nombres" value="${escHtml(valorProf(f))}" placeholder="Nombre del profesor" style="padding:0.35rem 0.6rem;font-size:0.8rem${nuevo || (sug && sug.aviso) ? ";background:#fff8e1" : ""}" oninput="cambiarProfesor(${i},this.value)"/>
+          ${etiqueta ? `<div style="font-size:0.7rem;color:#7a5c00;margin-top:2px">${etiqueta}</div>` : ""}</td></tr>`;
+        })
+        .join("")}</table></div>`;
+    })
+    .join("");
+  window._filasProf = filas;
+  const nombres = [
+    ...new Set(
+      (trabajadores || [])
+        .filter((t) => t.activo !== false)
+        .map((t) => t.nombre)
+        .filter(Boolean)
+    ),
+  ];
+  return `<div class="ayuda" style="margin-bottom:0.75rem">El nombre de cada profesor sale debajo de su materia en Notas y en la sábana, y el docente de aula en la boleta de Primaria.
+    Pulsa <strong>🪄 Llenar solo</strong>: pone los que faltan según Nómina («Clases que da») y las fotos de los horarios. No se guarda nada hasta que revises lo amarillo y pulses <strong>💾 Guardar</strong>.</div>
+  <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem">
+    <button class="btn btn-primary btn-sm" id="prof-llenar" onclick="llenarProfesoresSolo()">🪄 Llenar solo lo que falta</button>
+    ${profBorrador ? `<button class="btn btn-gray btn-sm" onclick="profBorrador=null;profSugeridos={};renderTabContent()">Descartar cambios</button>` : ""}
+  </div>
+  <datalist id="prof-nombres">${nombres.map((x) => `<option value="${escHtml(x)}"></option>`).join("")}</datalist>
+  ${html}
+  <div id="prof-err"></div>
+  <button class="btn btn-primary" id="prof-guardar" onclick="guardarProfesores()">💾 Guardar profesores</button>`;
+}
+function cambiarProfesor(i, valor) {
+  const f = (window._filasProf || [])[i];
+  if (!f) return;
+  profBorrador = profBorrador || {};
+  profBorrador[claveProf(f)] = valor;
+}
+function llenarProfesoresSolo() {
+  profBorrador = profBorrador || {};
+  profSugeridos = {};
+  let puestos = 0,
+    avisos = 0;
+  filasProfesores().forEach((gr) =>
+    gr.filas.forEach((f) => {
+      if (String(valorProf(f)).trim()) return; // lo que ya tiene nombre no se toca
+      const s = sugerirProfesor(f.grado, f.materia);
+      if (!s.nombre && !s.aviso) return;
+      profSugeridos[claveProf(f)] = s;
+      if (s.nombre) {
+        profBorrador[claveProf(f)] = s.nombre;
+        puestos++;
+      }
+      if (s.aviso) avisos++;
+    })
+  );
+  renderTabContent();
+  mostrarToast(
+    puestos || avisos
+      ? `🪄 ${puestos} nombre${puestos === 1 ? "" : "s"} puesto${puestos === 1 ? "" : "s"}${avisos ? " · " + avisos + " para revisar" : ""}. Revisa y guarda.`
+      : "No encontré más profesores: escribe los que faltan"
+  );
+}
+async function guardarProfesores() {
+  const lista = {};
+  filasProfesores().forEach((gr) =>
+    gr.filas.forEach((f) => {
+      const v = String(valorProf(f) || "").trim();
+      if (!v) return;
+      (lista[f.grado] = lista[f.grado] || {})[f.materia] = v;
+    })
+  );
+  try {
+    await db.collection("config").doc("profesores").set(lista);
+    configProfesores = lista;
+    profBorrador = null;
+    profSugeridos = {};
+    renderTabContent();
+    mostrarToast("✅ Profesores guardados");
+  } catch (e) {
+    mostrarError("prof-err", "No se pudo guardar: " + e.message);
+  }
 }
 // ── INSTITUCIÓN ──
 function renderConfigInstitucion() {
