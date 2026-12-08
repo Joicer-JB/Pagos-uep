@@ -85,6 +85,24 @@ const aplicarFinanzas = (snap) => {
   return nuevo;
 };
 
+// Notas: {"estId_Lapso N": datos}. Lo que este equipo cambió y aún no guardó (notasCambiadas, ver vistas/notas.js)
+// se conserva: una nota que guarda otro profesor no borra la que alguien está escribiendo aquí.
+const aplicarNotas = (snap) => {
+  const nuevo = hayNovedades(
+    snap,
+    Object.entries(notas).map(([id, x]) => ({ id, ...x }))
+  );
+  const n = {};
+  snap.docs.forEach((d) => (n[d.id] = { ...d.data({ serverTimestamps: "estimate" }) }));
+  Object.entries(notasCambiadas).forEach(([k, campos]) => {
+    const local = notas[k] || {};
+    n[k] = n[k] || { ...local };
+    campos.forEach((c) => (n[k][c] = local[c]));
+  });
+  notas = n;
+  return nuevo;
+};
+
 // Redibuja cuando no interrumpe a nadie; si no, deja un aviso para hacerlo a mano
 function programarRefresco() {
   clearTimeout(_refrescoPendiente);
