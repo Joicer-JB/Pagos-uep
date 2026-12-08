@@ -456,7 +456,8 @@ function updateNotaLocal(estId, lapso, key, val) {
 async function guardarNotas(estId, lapso) {
   const key = `${estId}_${lapso}`;
   // Los ajustes del consejo («consejo») no se tocan aquí: son del director (ver servicios/calificaciones.js)
-  const local = notas[key] || {};
+  const local = notas[key] || (notas[key] = {});
+  Object.assign(local, { estId, lapso }); // igual que lo que queda en Firestore (así no parece un cambio de otro equipo)
   const campos = [...(notasCambiadas[key] || [])].filter((c) => c !== "consejo");
   const datos = Object.fromEntries(campos.map((c) => [c, local[c] ?? ""]));
   try {

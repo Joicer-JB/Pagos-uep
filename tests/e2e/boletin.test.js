@@ -273,8 +273,9 @@ test("puesto por promedio en el salón y en media general, sin inasistencias, á
 
 test("desempate: con el mismo promedio, el destacado (por su conducta) queda adelante en ese período", async () => {
   // Andrea queda con el mismo promedio que Luis en el 1er lapso: 14
-  await llamar(`Object.assign(notas["est7_Lapso 1"], {
-    Matemáticas_lapso: "18", "Lengua y Literatura_lapso": "8", Inglés_lapso: "16" })`);
+  // (como si control de estudio las escribiera sin guardar: las notas en vivo no las pisan)
+  await llamar(`[["Matemáticas_lapso", "18"], ["Lengua y Literatura_lapso", "8"], ["Inglés_lapso", "16"]]
+    .forEach(([k, v]) => updateNotaLocal("est7", "Lapso 1", k, v))`);
   const puestos = (id) =>
     llamar(`JSON.stringify(puestosEstudiante(estudiantes.find((e) => e.id === "${id}"), "Lapso 1").colegio)`);
   assert.equal(await puestos("est2"), JSON.stringify({ puesto: 1, total: 2 }));

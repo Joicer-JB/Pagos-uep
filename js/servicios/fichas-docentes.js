@@ -111,10 +111,12 @@ function olvidarFichasDocentes() {
 }
 
 // Lista de estudiantes del docente (sus fichas). Mientras sigan publicadas las reglas anteriores, que no dejan
-// leer las fichas, usa la colección completa como antes.
-async function leerFichasDocente() {
+// leer las fichas, usa la colección completa como antes. vivo = se queda escuchando (un estudiante que se inscribe
+// aparece sin volver a entrar).
+async function leerFichasDocente(vivo = false) {
   try {
-    return await db.collection(COL_FICHAS).orderBy("nombre").get();
+    const q = db.collection(COL_FICHAS).orderBy("nombre");
+    return await (vivo ? escucharEnVivo(q, aplicarEstudiantes) : q.get());
   } catch (e) {
     if (e.code !== "permission-denied") throw e;
     console.warn("Las fichas de docentes aún no se pueden leer (¿reglas sin publicar?); se usa la lista completa.");
@@ -160,9 +162,11 @@ function fichaControl(e) {
 }
 // Lista de estudiantes de control de estudio. Mientras no estén publicadas las reglas nuevas, o la copia esté vacía,
 // usa las fichas de los docentes (como antes: solo para notas y boletín).
-async function leerEstudiantesControl() {
+// vivo = se queda escuchando la copia (si al entrar estaba vacía, en cuanto el director la llena pasa a usarla).
+async function leerEstudiantesControl(vivo = false) {
   try {
-    const s = await db.collection("estudiantes_control").orderBy("nombre").get();
+    const q = db.collection("estudiantes_control").orderBy("nombre");
+    const s = await (vivo ? escucharEnVivo(q, aplicarEstudiantes) : q.get());
     if (s.docs.length) return s;
     // Vacía: el director todavía no entró desde que se publicó este cambio (él la llena al entrar)
     return leerFichasDocente();

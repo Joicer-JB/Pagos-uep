@@ -15,9 +15,10 @@ async function cargarTodo() {
       // costos para poner sola la mensualidad de su grado a los que inscribe (no la ve)
       const control = esControlEstudio();
       if (control) await Promise.all([cargarAnioEsc(), cargarCobCfg()]);
+      // En vivo: las notas que otro profesor guarda, y los estudiantes que se inscriben, aparecen sin volver a entrar
       [se, sn] = await Promise.all([
-        control ? leerEstudiantesControl() : leerFichasDocente(),
-        db.collection("notas").get(),
+        control ? leerEstudiantesControl(true) : leerFichasDocente(true),
+        escucharEnVivo(db.collection("notas"), aplicarNotas),
       ]);
       pagos = [];
       trabajadores = [];
@@ -28,7 +29,7 @@ async function cargarTodo() {
       const director = rolUsuario === "director";
       const notasQ = soloLectura()
         ? db.collection("notas_historial").where("anioArchivo", "==", anioVista).get()
-        : db.collection("notas").get();
+        : null;
       const vivo = !soloLectura(); // los años anteriores no cambian: se leen una sola vez
       const leer = (q, aplicar) => (vivo ? escucharEnVivo(q, aplicar) : q.get());
       // La administradora solo cobra: no lee finanzas, nómina ni notas (las reglas de Firestore tampoco la dejan)
@@ -38,7 +39,7 @@ async function cargarTodo() {
         leer(db.collection("estudiantes").orderBy("nombre"), aplicarEstudiantes),
         director ? db.collection("trabajadores").orderBy("nombre").get() : vacio,
         director ? leer(qRango("finanzas", av), aplicarFinanzas) : vacio,
-        director ? notasQ : vacio,
+        director ? notasQ || escucharEnVivo(db.collection("notas"), aplicarNotas) : vacio,
       ]);
       pagos = sp.docs.map((d) => ({ id: d.id, ...d.data() })).sort(porTimestampDesc);
       if (director)
@@ -54,6 +55,7 @@ async function cargarTodo() {
       const k = soloLectura() && x.clave ? x.clave : d.id;
       notas[k] = { ...x };
     });
+    for (const k in notasCambiadas) delete notasCambiadas[k]; // otra sesión: nada queda pendiente de la anterior
     await cargarConfig();
     render();
     animarEntradaPestana();

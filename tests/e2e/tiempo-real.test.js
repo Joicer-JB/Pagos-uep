@@ -30,8 +30,8 @@ before(async () => {
 });
 after(async () => nav && nav.cerrar());
 
-test("al entrar quedan escuchando pagos, estudiantes y finanzas", async () => {
-  assert.equal(await llamar("__OTRO_EQUIPO__.oyentes()"), 3);
+test("al entrar quedan escuchando pagos, estudiantes, finanzas y notas", async () => {
+  assert.equal(await llamar("__OTRO_EQUIPO__.oyentes()"), 4);
 });
 
 test("un pago registrado en otro equipo aparece solo en la pantalla de Inicio", async () => {
@@ -83,7 +83,7 @@ test("en un año anterior (solo consulta) no se escucha nada, y al salir se deja
   await llamar(`cambiarAnioVista("2026-2027")`);
   await sesion.pagina.waitForSelector(".tabs .tab");
   await espera(200);
-  assert.equal(await llamar("__OTRO_EQUIPO__.oyentes()"), 3);
+  assert.equal(await llamar("__OTRO_EQUIPO__.oyentes()"), 4);
   await llamar(`logout()`);
   assert.equal(await llamar("__OTRO_EQUIPO__.oyentes()"), 0);
   assert.deepEqual(sesion.errores, []);
