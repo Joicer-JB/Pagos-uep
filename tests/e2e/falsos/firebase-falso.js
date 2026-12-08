@@ -388,6 +388,8 @@
         return () => oyentes.splice(oyentes.indexOf(fn), 1);
       },
       async signInWithEmailAndPassword(email, clave) {
+        // Las pruebas pueden simular otra falla de Firebase (sin internet, App Check, cuenta desactivada...)
+        if (window.__FALLA_ENTRADA__) throw error(window.__FALLA_ENTRADA__, window.__FALLA_ENTRADA__);
         const c = cuentas.find((u) => u.email.toLowerCase() === String(email).toLowerCase());
         if (!c || c.password !== clave) throw error("auth/invalid-credential", "Credenciales inválidas");
         actual = { uid: c.uid, email: c.email };
