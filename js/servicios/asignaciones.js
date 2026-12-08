@@ -50,10 +50,20 @@ function puedeEditarMateria(grado, materia) {
 }
 const docenteLimitado = () => !!asignacionActual();
 
-// ---- Quién da cada clase (para la sábana y el boletín). Los perfiles y la nómina solo los carga el director; un docente
-// se ve a sí mismo.
+// ---- Quién da cada clase (para la sábana y el boletín). Primero la lista de ⚙️ Config → 👤 Profesores
+// (config/profesores = {grado: {materia: nombre}}; la leen todos los roles, así control de estudio también ve los
+// nombres). Si una materia no está ahí: los perfiles de los docentes y la nómina, que solo carga el director; un
+// docente se ve a sí mismo.
+const DOCENTE_DE_AULA = "Docente de aula";
+function profesorGuardado(grado, materia) {
+  const lista = (typeof configProfesores === "object" && configProfesores && configProfesores[grado]) || {};
+  const k = normMateria(materia);
+  const clave = Object.keys(lista).find((m) => normMateria(m) === k);
+  return clave ? String(lista[clave] || "").trim() : "";
+}
 const activoDoc = (x) => x && x.activo !== false;
-function profesorDe(grado, materia) {
+const profesorDe = (grado, materia) => profesorGuardado(grado, materia) || profesorSinLista(grado, materia);
+function profesorSinLista(grado, materia) {
   const k = normMateria(materia);
   const d = (configDocentes || []).find(
     (x) =>
@@ -80,7 +90,8 @@ function profesorDe(grado, materia) {
   return "";
 }
 // Docente de aula de un grado de Inicial o Primaria
-function docenteDeGrado(grado) {
+const docenteDeGrado = (grado) => profesorGuardado(grado, DOCENTE_DE_AULA) || docenteDeGradoSinLista(grado);
+function docenteDeGradoSinLista(grado) {
   const d = (configDocentes || []).find((x) => activoDoc(x) && x.grado === grado);
   if (d) return d.nombre || "";
   const t = (trabajadores || []).find(
