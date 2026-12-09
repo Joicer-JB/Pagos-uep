@@ -107,6 +107,14 @@ function htmlMatriculaGrado() {
     <div class="ayuda" style="margin-top:0.4rem">Inscritos: los de este año (sin retirados ni graduados). Es la cifra que debe coincidir con la matrícula oficial.</div>
   </details>`;
 }
+const NOMBRE_ESTADO_EST = {
+  activos: "activos",
+  retirado: "retirados",
+  graduado: "graduados",
+  todos: "todos",
+  mora: "en mora",
+  alsaldo: "al saldo",
+};
 const enMoraEst = (e) => enMora(e);
 const deudaEst = (e) => deudaDe(e);
 function renderEstudiantes() {
@@ -116,6 +124,8 @@ function renderEstudiantes() {
   const deudaDe = ctrl ? () => 0 : deudaEst;
   const mora = estudiantes.filter(enMora);
   const activos = estudiantes.filter(activo);
+  // Control de estudio ve por defecto solo los activos (sin retirados ni graduados)
+  const estadoSel = filtros.estado || (ctrl ? "activos" : "");
   let filtrados = estudiantes
     .filter((e) => {
       const mB =
@@ -123,15 +133,19 @@ function renderEstudiantes() {
         e.nombre.toLowerCase().includes(filtros.busq.toLowerCase()) ||
         (e.cedula || "").includes(filtros.busq);
       const mE =
-        filtros.estado === "graduado"
-          ? !!e.graduado
-          : filtros.estado === "retirado"
-            ? e.estado === "retirado"
-            : filtros.estado === "mora"
-              ? enMora(e)
-              : filtros.estado === "alsaldo"
-                ? activo(e) && !enMora(e)
-                : !e.graduado || enMora(e); // sin filtro: los graduados sin deuda no aparecen
+        estadoSel === "todos"
+          ? true
+          : estadoSel === "activos"
+            ? activo(e)
+            : estadoSel === "graduado"
+              ? !!e.graduado
+              : estadoSel === "retirado"
+                ? e.estado === "retirado"
+                : estadoSel === "mora"
+                  ? enMora(e)
+                  : estadoSel === "alsaldo"
+                    ? activo(e) && !enMora(e)
+                    : !e.graduado || enMora(e); // sin filtro: los graduados sin deuda no aparecen
       const mA = !filtros.anioEst || e.anioEscolar === filtros.anioEst;
       const mG = !filtros.gradoEst || e.grado === filtros.gradoEst;
       return mB && mE && mA && mG;
@@ -157,15 +171,17 @@ function renderEstudiantes() {
   </div>
   <div style="display:flex;gap:0.5rem;margin-bottom:0.85rem;flex-wrap:wrap">
     <select class="inp" style="flex:1;padding:0.6rem 0.85rem;font-size:0.82rem" onchange="filtros.estado=this.value;renderTabContent()">
-      <option value="">Todos los estados</option>
       ${
         ctrl
-          ? ""
-          : `<option value="alsaldo" ${filtros.estado === "alsaldo" ? "selected" : ""}>✅ Al Saldo</option>
-      <option value="mora" ${filtros.estado === "mora" ? "selected" : ""}>⚠️ En Mora</option>`
+          ? `<option value="activos" ${estadoSel === "activos" ? "selected" : ""}>🎒 Activos</option>`
+          : `<option value="">Todos los estados</option>
+      <option value="activos" ${estadoSel === "activos" ? "selected" : ""}>🎒 Activos</option>
+      <option value="alsaldo" ${estadoSel === "alsaldo" ? "selected" : ""}>✅ Al Saldo</option>
+      <option value="mora" ${estadoSel === "mora" ? "selected" : ""}>⚠️ En Mora</option>`
       }
-      <option value="retirado" ${filtros.estado === "retirado" ? "selected" : ""}>🚪 Retirado</option>
-      <option value="graduado" ${filtros.estado === "graduado" ? "selected" : ""}>🎓 Graduado</option>
+      <option value="retirado" ${estadoSel === "retirado" ? "selected" : ""}>🚪 Retirados</option>
+      <option value="graduado" ${estadoSel === "graduado" ? "selected" : ""}>🎓 Graduados</option>
+      <option value="todos" ${estadoSel === "todos" ? "selected" : ""}>👥 Todos (activos, retirados y graduados)</option>
     </select>
     <select class="inp" style="flex:1;padding:0.6rem 0.85rem;font-size:0.82rem" onchange="filtros.anioEst=this.value;renderTabContent()">
       <option value="">Todos los años</option>
@@ -184,7 +200,7 @@ function renderEstudiantes() {
   </div>
   <div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.5rem;padding:0.5rem 0.75rem;background:#e8f0fe;border-radius:8px">
     <span style="font-size:1.2rem;font-weight:800;color:#003366;min-width:32px;text-align:center">${filtrados.length}</span>
-    <span style="font-size:0.78rem;color:#555">${filtrados.length === 1 ? "estudiante" : "estudiantes"}${filtros.gradoEst ? " en " + escHtml(filtros.gradoEst) : filtros.estado ? " con estado " + escHtml(filtros.estado) : filtros.busq ? " encontrados" : ""}</span>
+    <span style="font-size:0.78rem;color:#555">${filtrados.length === 1 ? "estudiante" : "estudiantes"}${filtros.gradoEst ? " en " + escHtml(filtros.gradoEst) : estadoSel ? " · " + (NOMBRE_ESTADO_EST[estadoSel] || escHtml(estadoSel)) : filtros.busq ? " encontrados" : ""}</span>
   </div>
   ${
     filtrados.length === 0
