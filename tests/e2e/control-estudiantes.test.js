@@ -173,3 +173,27 @@ test("el buscador le ofrece Materias e Indicadores, no las otras partes de Confi
     false
   );
 });
+
+test("en Estudiantes ve por defecto solo los activos; puede ver Retirados, Graduados o Todos", async () => {
+  await llamar(
+    `filtros.estado = ""; filtros.busq = ""; filtros.anioEst = ""; filtros.gradoEst = ""; setTab("estudiantes")`
+  );
+  await s.pagina.waitForSelector(".list-item");
+  const nombres = () => s.pagina.locator(".list-item .item-name").allTextContents();
+  const retirada = await llamar(`estudiantes.find((e) => e.estado === "retirado").nombre`);
+  assert.equal(await s.pagina.locator("#app select").first().inputValue(), "activos");
+  let lista = await nombres();
+  assert.ok(lista.length > 0);
+  assert.equal(lista.includes(retirada), false);
+  assert.equal(await s.pagina.locator(".list-item .badge", { hasText: "Retirado" }).count(), 0);
+
+  await s.pagina.locator("#app select").first().selectOption("retirado");
+  lista = await nombres();
+  assert.deepEqual(lista, [retirada]);
+
+  await s.pagina.locator("#app select").first().selectOption("todos");
+  lista = await nombres();
+  assert.ok(lista.includes(retirada));
+  assert.equal(lista.length, await llamar(`estudiantes.length`));
+  assert.deepEqual(s.errores, []);
+});
